@@ -163,6 +163,7 @@ const APP_SHELL = [
   '/src/js/profiles.js',
   '/src/js/app-time.js',
   '/src/js/logbook-cover.js',
+  '/src/js/coach-brand.js',
   '/src/js/settings-hero.js',
   '/src/js/coach-code.js',
   '/src/js/a11y-keyboard.js',

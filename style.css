@@ -2596,3 +2596,12 @@ body.theme-dark .set-row {
 /* "3 of 5 free AI uses left this month" under AI buttons (src/js/ai-usage.js). */
 .ai-usage-note { margin: 6px 0 0; font-size: 0.75rem; line-height: 1.4; color: var(--text-muted, var(--secondary-text)); }
 .ai-usage-note[hidden] { display: none; }
+
+/* Coach branding (src/js/coach-brand.js): the coach's logo and name above
+   the Home greeting, and "Powered by Pocket Coach" in Settings. */
+.cb-badge { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; min-width: 0; }
+.cb-logo { width: 28px; height: 28px; border-radius: 8px; object-fit: contain; flex: none; background: rgba(255, 255, 255, 0.04); }
+.cb-logo--mono { display: inline-flex; align-items: center; justify-content: center; font-family: var(--font-label); font-size: 11px; font-weight: 700; letter-spacing: 0.04em; color: var(--label-on-green, #050c08); background: var(--primary); }
+.cb-name { font-family: var(--font-label); font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--primary-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cb-powered { margin: 18px 0 6px; text-align: center; font-size: 0.75rem; color: var(--text-muted, var(--secondary-text)); }
+.cb-powered[hidden] { display: none; }

@@ -297,7 +297,7 @@
     const avatar = el('div', 'aic-avatar');
     avatar.innerHTML = ICON.coach;
     const names = el('div');
-    names.appendChild(el('div', 'aic-name', 'Coach'));
+    names.appendChild(el('div', 'aic-name', (window.CoachBrand && window.CoachBrand.coachLabel()) || 'Coach'));
     const status = el('div', 'aic-status');
     names.appendChild(status);
     info.append(avatar, names);
