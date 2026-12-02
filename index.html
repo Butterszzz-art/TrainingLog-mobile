@@ -4528,6 +4528,7 @@
 <script src="src/js/client-pro.js"></script>
 <script src="src/js/plan-offer.js"></script>
 <script src="src/js/payments.js"></script>
+<script src="src/js/payments-config.js"></script>
 <script src="src/js/plan-limits.js"></script>
 <script type="module" src="history.js"></script>
 <!-- Optional runtime configuration -->
@@ -5154,7 +5155,29 @@ function usesAppleIAP() {
   return !!(window.pocketCoachPayments && window.pocketCoachPayments.usesAppleIAP());
 }
 
-// Prices for a plan. Web/Android: our GBP list prices (Stripe). iOS: the App
+// Web/Android price of a subscription in minor units + currency: Stripe's own
+// price from /api/payments/config (src/js/payments-config.js), else the EUR
+// list price in UPGRADE_PLANS.
+function webPlanAmount(key, billing) {
+  var live = window.PaymentsConfig && window.PaymentsConfig.stripePrice(key + '-' + billing);
+  if (live) return { amount: live.amount, currency: live.currency };
+  var p = UPGRADE_PLANS[key] || UPGRADE_PLANS.pro;
+  return { amount: billing === 'annual' ? p.annualMinor : p.monthlyMinor, currency: 'eur' };
+}
+
+function formatPlanMoney(amount, currency) {
+  if (window.PaymentsConfig) return window.PaymentsConfig.formatMoney(amount, currency);
+  return (amount / 100).toFixed(2) + ' ' + String(currency).toUpperCase();
+}
+
+// How much annual billing saves over 12 monthly payments, in whole percent.
+function annualSavingPct(key) {
+  var m = webPlanAmount(key, 'monthly'), a = webPlanAmount(key, 'annual');
+  if (m.currency !== a.currency || !m.amount) return 0;
+  return Math.max(0, Math.round((1 - a.amount / (m.amount * 12)) * 100));
+}
+
+// Prices for a plan. Web/Android: Stripe's prices (EUR). iOS: the App
 // Store's localized price for the user's storefront (EUR in the EU), or null
 // until StoreKit has loaded the products — see src/js/payments.js.
 function planPrice(key, billing) {
@@ -5165,12 +5188,15 @@ function planPrice(key, billing) {
     // a switch or current plan never shows one.
     return ap && !offer.trial ? Object.assign({}, ap, { trial: '' }) : ap;
   }
-  var p = UPGRADE_PLANS[key] || UPGRADE_PLANS.pro;
   // One web trial per account; the server enforces the same rule.
   var trial = offer.trial ? '7-day free trial' : '';
-  return billing === 'annual'
-    ? { headline: '£' + p.annual, per: '/mo', note: p.annualNote, billed: '£' + (p.annual * 12) + ' per year', trial: trial }
-    : { headline: '£' + p.monthly, per: '/mo', note: '', billed: '£' + p.monthly + ' per month', trial: trial };
+  var amt = webPlanAmount(key, billing);
+  var money = formatPlanMoney(amt.amount, amt.currency);
+  if (billing === 'annual') {
+    var pct = annualSavingPct(key);
+    return { headline: money, per: '/yr', note: pct ? 'Save ' + pct + '% vs monthly' : '', billed: money + ' per year', trial: trial };
+  }
+  return { headline: money, per: '/mo', note: '', billed: money + ' per month', trial: trial };
 }
 
 // What a plan card offers this user: current / switch / other-store / new
@@ -5224,12 +5250,22 @@ function subscriptionTermsHtml(price) {
 }
 
 function subscriptionsUnavailable() {
-  if (typeof nativeToast === 'function') nativeToast('Subscriptions aren\'t available right now. Please try again later.', 'error');
+  if (typeof nativeToast === 'function') nativeToast('Subscriptions are temporarily unavailable. Please try again later.', 'error');
+}
+
+// Web/Android: Stripe sales switched off, or this product has no price yet.
+function upgradesComingSoon() {
+  if (typeof nativeToast === 'function') nativeToast('Upgrades coming soon.', 'info');
+}
+
+function webOfferState(offerId) {
+  return window.PaymentsConfig ? window.PaymentsConfig.offerState(offerId) : 'available';
 }
 
 async function openCheckout(plan) {
   var billing = localStorage.getItem('billingCycle') || 'annual';
   var p = UPGRADE_PLANS[plan] || UPGRADE_PLANS.pro;
+  if (!usesAppleIAP() && webOfferState(plan + '-' + billing) !== 'available') { upgradesComingSoon(); return; }
   if (usesAppleIAP()) await window.pocketCoachPayments.loadAppleProducts();
   var price = planPrice(plan, billing);
   if (!price) { subscriptionsUnavailable(); return; }
@@ -5294,9 +5330,17 @@ async function checkoutWithStripe(plan, billing, opts) {
       // The route requires a signed-in user (authenticateToken) — without the
       // token every web/Android checkout fails with a 401.
       headers: Object.assign({ 'Content-Type': 'application/json' }, typeof getAuthHeaders === 'function' ? getAuthHeaders() : {}),
-      body: JSON.stringify({ username: username, plan: plan, billing: billing, withdrawalWaiver: !!(opts && opts.withdrawalWaiver) })
+      body: JSON.stringify(Object.assign(
+        { username: username, plan: plan, billing: billing, withdrawalWaiver: !!(opts && opts.withdrawalWaiver) },
+        opts && opts.product ? { product: opts.product } : {}))
     });
     var data = await res.json();
+    if (data.code === 'sold_out') {
+      if (typeof nativeToast === 'function') nativeToast('Sorry, that\'s sold out.', 'error');
+      if (window.PaymentsConfig) window.PaymentsConfig.refresh({ force: true });
+      return;
+    }
+    if (data.code === 'unavailable') { upgradesComingSoon(); return; }
     if (data.url) { window.location.href = data.url; return; }
     if (data.switched) {
       // The running subscription now has the new plan (no second subscription).
@@ -5317,7 +5361,9 @@ async function checkoutWithStripe(plan, billing, opts) {
 var UPGRADE_PLANS = {
   pro: {
     name: 'Pro', badge: 'AI features', chip: 'mx-chip--green', cardCls: 'pod--hero',
-    monthly: 9, annual: 7, annualNote: 'Billed £84/year · save £24',
+    // EUR list prices in cents, used when /api/payments/config has no live
+    // Stripe price. Web/Android only; iOS shows the App Store's prices.
+    monthlyMinor: 999, annualMinor: 7900,
     sub: null, // the trial, or "Cancel anytime" when there isn't one
     features: [
       ['sparkles', 'AI coach, daily briefs & weekly reviews'],
@@ -5332,7 +5378,7 @@ var UPGRADE_PLANS = {
   },
   coach: {
     name: 'Coach', badge: 'For coaches', chip: 'mx-chip--brass', cardCls: 'pod--warn',
-    monthly: 16, annual: 13, annualNote: 'Billed £156/year · save £36',
+    monthlyMinor: 2400, annualMinor: 19900,
     sub: 'Everything in Pro, plus your coaching dashboard. Unlimited clients, one flat price. Your clients get Pocket Coach Pro included.',
     features: [
       ['users', 'Full coaching dashboard'],
@@ -5352,7 +5398,7 @@ var appleProductsSettled = false;
 function upgradePriceHtml(key, billing) {
   var price = planPrice(key, billing);
   if (!price) {
-    var msg = appleProductsSettled ? 'Price unavailable right now' : 'Loading price…';
+    var msg = appleProductsSettled ? 'Subscriptions are temporarily unavailable' : 'Loading price…';
     return { price: '<span class="upg-per">' + msg + '</span>', note: '' };
   }
   return { price: price.headline + '<span class="upg-per">' + price.per + '</span>', note: price.note };
@@ -5366,6 +5412,7 @@ function upgradePlanCard(key, isAnnual) {
   var price = planPrice(key, billing);
   var sub = p.sub || (price && price.trial) || 'Cancel anytime';
   var isCurrent = planOffer(key, billing).state === 'current';
+  var comingSoon = !usesAppleIAP() && webOfferState(key + '-' + billing) !== 'available';
   return '<section class="pod ' + p.cardCls + ' mx-pod upg-plan upg-plan--' + key + '" aria-label="' + p.name + ' plan">'
     + '<div class="pod-row"><h4 class="pod-title mx-h3">' + p.name + '</h4><span class="mx-chip mx-chip--sm ' + p.chip + '">' + p.badge + '</span></div>'
     + '<div class="upg-price-block">'
@@ -5376,8 +5423,8 @@ function upgradePlanCard(key, isAnnual) {
     + '<ul class="upg-features">'
     + p.features.map(function (f) { return '<li><span class="ui-icon">' + ICONS[f[0]] + '</span>' + f[1] + '</li>'; }).join('')
     + '</ul>'
-    + '<button type="button" class="mx-cta upg-cta upg-cta--' + key + '" id="' + idBase + 'CtaBtn"' + (isCurrent ? ' disabled aria-disabled="true"' : '') + ' onclick="this.closest(\'.payment-method-modal\').remove();openCheckout(\'' + key + '\')">'
-    +   '<span id="' + idBase + 'Cta">' + planCtaLabel(key, billing) + '</span><span class="mx-cta-icon"><span class="ui-icon">' + ICONS.sparkles + '</span></span>'
+    + '<button type="button" class="mx-cta upg-cta upg-cta--' + key + '" id="' + idBase + 'CtaBtn"' + (isCurrent || comingSoon ? ' disabled aria-disabled="true"' : '') + ' onclick="this.closest(\'.payment-method-modal\').remove();openCheckout(\'' + key + '\')">'
+    +   '<span id="' + idBase + 'Cta">' + (comingSoon && !isCurrent ? 'Upgrades coming soon' : planCtaLabel(key, billing)) + '</span><span class="mx-cta-icon"><span class="ui-icon">' + ICONS.sparkles + '</span></span>'
     + '</button>'
     + '</section>';
 }
@@ -5412,22 +5459,109 @@ function openUpgradeModal(defaultPlan, opts) {
     +   '<label class="upg-switch"><input type="checkbox" id="modalBillingToggle" ' + (isAnnual ? 'checked' : '') + ' onchange="toggleModalBilling()" aria-label="Bill annually"><span></span></label>'
     +   '<span id="modalBillAnnual" class="' + (isAnnual ? 'is-on' : '') + '">Annual</span>'
     // App Store prices vary by country, so the saving isn't a fixed % there.
-    // Web: Pro saves 22% (£84 vs £108), Coach 19% (£156 vs £192).
-    +   (apple ? '' : '<span class="mx-chip mx-chip--green mx-chip--sm">Save up to 22%</span>')
+    +   (apple ? '' : '<span class="mx-chip mx-chip--green mx-chip--sm" id="modalSaveChip">' + saveChipText() + '</span>')
     + '</div>'
     + upgradePlanCard('pro', isAnnual)
     + upgradePlanCard('coach', isAnnual)
+    + '<div id="upgExtras">' + upgradeExtrasHtml() + '</div>'
     // opts.continueFree: an equal-weight way out (e.g. Client Pro ended).
     + (opts && opts.continueFree ? '<button type="button" class="mx-outline mx-outline--block upg-continue-free" onclick="this.closest(\'.payment-method-modal\').remove()">Continue with Free</button>' : '')
     + (apple ? '<button type="button" class="payment-restore" onclick="this.closest(\'.payment-method-modal\').remove();pocketCoachPayments.restore()">Restore Purchases</button>' : '')
-    + '<p class="payment-note payment-terms"><a href="terms.html">Terms of Use</a> · <a href="privacy.html">Privacy Policy</a></p>'
+    // Apple Guideline 3.1.2: the renewal terms sit on the paywall itself,
+    // not only on the confirm sheet.
+    + '<p class="payment-note payment-terms">'
+    +   (apple ? 'Payment is charged to your Apple ID. Subscriptions renew automatically unless cancelled at least 24 hours before the end of the current period. Manage or cancel in your App Store account settings. ' : '')
+    +   '<a href="terms.html">Terms of Use</a> · <a href="privacy.html">Privacy Policy</a></p>'
     + '</div>';
   document.body.appendChild(overlay);
   if (apple) window.pocketCoachPayments.loadAppleProducts().then(function () {
     appleProductsSettled = true;
     refreshModalPrices();
   });
+  // Web/Android: what Stripe sells right now (prices, sold out, coming soon).
+  if (!apple && window.PaymentsConfig) window.PaymentsConfig.refresh().then(function () {
+    if (!overlay.isConnected) return;
+    refreshModalPrices();
+    var extras = document.getElementById('upgExtras');
+    if (extras) extras.innerHTML = upgradeExtrasHtml();
+    var chip = document.getElementById('modalSaveChip');
+    if (chip) chip.textContent = saveChipText();
+  });
 }
+
+function saveChipText() {
+  var pct = Math.max(annualSavingPct('pro'), annualSavingPct('coach'));
+  return pct ? 'Save up to ' + pct + '%' : 'Annual billing';
+}
+
+// Web-only one-off and limited offers (iOS v1 sells subscriptions only).
+// Shown only when the backend has a price for them; see isOfferVisible.
+var UPGRADE_EXTRAS = {
+  'founding-coach': { name: 'Founding Coach', desc: 'The Coach plan at the founding price, kept for as long as you stay subscribed. Limited to 50 coaches.', per: ' per month' },
+  'prep-pass': { name: 'Prep Pass', desc: '16 weeks of Pro for one payment. No subscription. Buying another adds 16 more weeks.', per: '' },
+  'meet-pass': { name: 'Meet Pass', desc: '8 weeks of Pro for one payment. No subscription.', per: '' },
+  'lifetime': { name: 'Founder Lifetime', desc: 'Pro for life, one payment. Limited to 100 founders.', per: '' }
+};
+
+function upgradeExtrasHtml() {
+  if (usesAppleIAP() || !window.PaymentsConfig) return '';
+  var rows = Object.keys(UPGRADE_EXTRAS).filter(function (id) { return window.PaymentsConfig.isOfferVisible(id); }).map(function (id) {
+    var x = UPGRADE_EXTRAS[id];
+    var state = window.PaymentsConfig.offerState(id);
+    var price = window.PaymentsConfig.stripePrice(id);
+    var priceText = price ? formatPlanMoney(price.amount, price.currency) + x.per : '';
+    var btn = state === 'sold_out'
+      ? '<button type="button" class="mx-outline upg-extra-btn" disabled aria-disabled="true">Sold out</button>'
+      : '<button type="button" class="mx-outline upg-extra-btn" onclick="this.closest(\'.payment-method-modal\').remove();openOfferCheckout(\'' + id + '\')">' + (priceText || 'Buy') + '</button>';
+    return '<li class="upg-extra"><div class="upg-extra-copy"><strong>' + x.name + '</strong><p class="mx-meta">' + x.desc + '</p></div>' + btn + '</li>';
+  });
+  if (!rows.length) return '';
+  return '<section class="pod mx-pod upg-extras" aria-label="More ways to upgrade"><h4 class="pod-title mx-h3">More ways to upgrade</h4><ul class="upg-extras-list">' + rows.join('') + '</ul></section>';
+}
+
+// Checkout sheet for a web-only offer: price, the EU withdrawal request, Terms.
+function openOfferCheckout(offerId) {
+  var x = UPGRADE_EXTRAS[offerId];
+  if (!x || usesAppleIAP()) return;
+  if (webOfferState(offerId) === 'sold_out') { if (typeof nativeToast === 'function') nativeToast('Sorry, that\'s sold out.', 'error'); return; }
+  if (webOfferState(offerId) !== 'available') { upgradesComingSoon(); return; }
+  var price = window.PaymentsConfig.stripePrice(offerId);
+  var priceText = price ? formatPlanMoney(price.amount, price.currency) + x.per : 'Price shown at checkout';
+  var oneOff = offerId !== 'founding-coach';
+  var modal = document.createElement('div');
+  modal.className = 'payment-method-modal';
+  modal.innerHTML = '<div class="payment-method-inner">'
+    + '<h3>' + x.name + '</h3>'
+    + '<p class="payment-sub">' + priceText + (oneOff ? ' · one payment' : '') + '</p>'
+    + '<p class="payment-sub">' + x.desc + '</p>'
+    + '<label class="payment-waiver"><input type="checkbox" id="withdrawalWaiver"> '
+    + '<span>I want access to start straight away. I understand that ' + (oneOff
+        ? 'I lose my 14-day right of withdrawal once access starts.'
+        : 'if I cancel within 14 days of subscribing, I get a refund minus the days of paid service I\'ve used.')
+    + ' <a href="terms.html#refunds">Refunds</a></span></label>'
+    + '<p class="payment-waiver-error" id="withdrawalWaiverError" role="alert"></p>'
+    + '<button class="pay-btn pay-stripe" onclick="continueOfferCheckout(this, \'' + offerId + '\')"><span class="ui-icon">' + ICONS.creditCard + '</span> Continue</button>'
+    + '<p class="payment-note">Secure checkout powered by Stripe</p>'
+    + '<p class="payment-note payment-terms">' + (oneOff ? 'One payment, no subscription. ' : 'Renews monthly until you cancel. ') + '<a href="terms.html">Terms of Use</a> · <a href="privacy.html">Privacy Policy</a></p>'
+    + '<button class="close-payment-modal" aria-label="Close" onclick="this.closest(\'.payment-method-modal\').remove()"><span class="ui-icon">' + ICONS.x + '</span></button>'
+    + '</div>';
+  document.body.appendChild(modal);
+}
+window.openOfferCheckout = openOfferCheckout;
+
+function continueOfferCheckout(btn, offerId) {
+  var waiver = document.getElementById('withdrawalWaiver');
+  if (waiver && !waiver.checked) {
+    var err = document.getElementById('withdrawalWaiverError');
+    if (err) err.textContent = 'Please tick the box to continue.';
+    waiver.focus();
+    return;
+  }
+  btn.closest('.payment-method-modal').remove();
+  var plan = offerId === 'founding-coach' ? 'coach' : 'pro';
+  checkoutWithStripe(plan, offerId === 'founding-coach' ? 'monthly' : null, { withdrawalWaiver: true, product: offerId });
+}
+window.continueOfferCheckout = continueOfferCheckout;
 
 function refreshModalPrices() {
   var isAnnual = !!document.getElementById('modalBillingToggle')?.checked;
@@ -5439,9 +5573,10 @@ function refreshModalPrices() {
     if (el('Price')) el('Price').innerHTML = shown.price;
     if (el('Note')) el('Note').textContent = shown.note;
     if (el('Sub') && !UPGRADE_PLANS[pair[1]].sub) el('Sub').textContent = (price && price.trial) || 'Cancel anytime';
-    if (el('Cta')) el('Cta').textContent = planCtaLabel(pair[1], billing);
     var isCurrent = planOffer(pair[1], billing).state === 'current';
-    if (el('CtaBtn')) { el('CtaBtn').disabled = isCurrent; el('CtaBtn').setAttribute('aria-disabled', isCurrent ? 'true' : 'false'); }
+    var comingSoon = !usesAppleIAP() && webOfferState(pair[1] + '-' + billing) !== 'available';
+    if (el('Cta')) el('Cta').textContent = comingSoon && !isCurrent ? 'Upgrades coming soon' : planCtaLabel(pair[1], billing);
+    if (el('CtaBtn')) { el('CtaBtn').disabled = isCurrent || comingSoon; el('CtaBtn').setAttribute('aria-disabled', isCurrent || comingSoon ? 'true' : 'false'); }
   });
 }
 
