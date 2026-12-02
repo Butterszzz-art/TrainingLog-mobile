@@ -22,6 +22,10 @@
   <script src="src/js/app-time.js"></script>
   <!-- Sets the user's app colour on <html> before first paint. -->
   <script src="src/js/logbook-cover.js"></script>
+  <!-- A coach's brand (colour, logo, name) for linked clients, from the
+       cached plan response, also before first paint. Inert unless the
+       server sends a brand. -->
+  <script src="src/js/coach-brand.js"></script>
   <link href="vendor/fonts/fonts.css" rel="stylesheet">
   <link rel="stylesheet" href="ProgramTab.css">
   <link rel="stylesheet" href="style.css">
@@ -4148,6 +4152,8 @@
        each time Settings opens. Shown to every signed-in athlete, with a
        "No coach yet" row when there's nothing to show. -->
   <div id="yourCoachSection" class="your-coach" hidden></div>
+  <!-- Shown only while the app wears a coach's brand (src/js/coach-brand.js). -->
+  <p id="coachBrandPowered" class="cb-powered" hidden>Powered by Pocket Coach</p>
 
   </div> <!-- #settingsTab -->
 
@@ -5061,6 +5067,8 @@ async function loadUserPlan() {
     window.currentPlanSource = data.planSource || null;
     window.currentPlanExpiresAt = data.planExpiresAt || null;
     window.currentCoachPro = data.coachPro || null; // Pro from a coach's code (src/js/coach-code.js)
+    // The coach's brand, when the server sends one (src/js/coach-brand.js).
+    try { window.CoachBrand?.fromPlan?.(data); } catch (e) { console.warn('[coach brand]', e); }
     // The user's own running store subscription ({ store, plan, billing }) and
     // trial history: the upgrade sheet offers a switch instead of a second
     // subscription, and the web trial only once (src/js/plan-offer.js).
@@ -13390,6 +13398,7 @@ function renderHomeGreeting() {
 
   el.innerHTML = `
     <div>
+      ${window.CoachBrand?.badgeHtml?.() || ''}
       <div class="home-greeting-name">${timeOfDay}, ${displayName}</div>
       <div class="home-greeting-meta">${dateStr}${streakText}</div>
     </div>

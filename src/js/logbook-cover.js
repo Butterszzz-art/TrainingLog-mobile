@@ -63,6 +63,9 @@
   // clears the attribute). With no signed-in user it falls back to Forest.
   function applyAppAccent(id) {
     if (typeof document === 'undefined' || !document.documentElement) return;
+    // A coach's brand (src/js/coach-brand.js) wins while it is on; the
+    // user's own colour comes back when it is removed.
+    if (global.CoachBrand && global.CoachBrand.isActive()) return;
     if (id === undefined) id = _user() ? getCover().color : DEFAULT_COLOR;
     const color = colorById(id).id;
     const root = document.documentElement;
