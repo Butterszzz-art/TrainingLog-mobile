@@ -255,7 +255,7 @@ workflows:
         APP_VERSION: "1.0.0"
         # Numeric Apple ID of the app (App Store Connect → App Information).
         # Used to read the latest uploaded build number.
-        APP_STORE_APPLE_ID: ""
+        APP_STORE_APPLE_ID: "6829430455"
       node: 22
       xcode: latest
 
