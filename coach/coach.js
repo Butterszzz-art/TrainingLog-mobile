@@ -78,6 +78,7 @@ async function checkAuth() {
     loadLeads();
     loadPrograms().then(renderWorkspace);
     loadWorkouts().catch(() => {});
+    window.BrandSettings?.load(); // themes the dashboard with the coach's own brand, if any
   }
 }
 
@@ -117,6 +118,7 @@ async function doCoachLogin() {
     loadLeads();
     loadPrograms().then(renderWorkspace);
     loadWorkouts().catch(() => {});
+    window.BrandSettings?.load(); // themes the dashboard with the coach's own brand, if any
   } catch (err) {
     errorEl.textContent = err?.message || 'Invalid credentials.';
   } finally {
@@ -557,6 +559,8 @@ function railNavGo(section) {
   if (document.getElementById('clientDetail').style.display !== 'none') backToWorkspace();
 
   if (panel === 'soon') renderSoonPage(section);
+  // Branding (brand-settings.js) replaces the Soon card when the server offers it.
+  if (section === 'settings' && window.BrandSettings) window.BrandSettings.open();
   if (section === 'checkins') renderCheckinsList();
   if (section === 'prospects') renderLeadList();
   if (section === 'formchecks') loadFormChecks();
