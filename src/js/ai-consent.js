@@ -9,7 +9,7 @@
 // on a device shows a consent sheet and waits for the answer. Agree → the
 // request goes ahead. Decline → it resolves to a 403 JSON error, which every
 // caller already handles as "AI unavailable" (deterministic fallbacks keep
-// working). The choice can be changed in Settings → App → Privacy & Legal.
+// working). The choice can be changed in Settings → Account → Allow AI features.
 //
 // The same wrapper shows the upgrade sheet when the server refuses an AI
 // request the user tapped for (see "Plan gate").
@@ -92,7 +92,7 @@
           + '<ul><li>workouts, exercises and weights</li><li>bodyweight, nutrition, sleep and readiness scores</li><li>your goals, anything you type to the coach, meal photos you ask it to log, and program files you import</li></ul>'
           + '<p>Your password and payment details are never sent. '
           + 'See the <a href="' + PRIVACY_URL + '">Privacy Policy</a>.</p>'
-          + '<p>You can change this any time in Settings → App → Privacy &amp; Legal.</p>'
+          + '<p>You can change this any time in Settings → Account → Allow AI features.</p>'
           + '<div class="ai-consent-actions">'
           +   '<button type="button" class="ai-consent-agree">Allow AI features</button>'
           +   '<button type="button" class="ai-consent-decline">Not now</button>'
@@ -119,7 +119,7 @@
     var now = Date.now();
     if (now - lastDeclinedToast > 10000) {
       lastDeclinedToast = now;
-      var msg = 'AI features are off. Turn them on in Settings → App → Privacy & Legal.';
+      var msg = 'AI features are off. Turn them on in Settings → Account → Allow AI features.';
       if (typeof window.showToast === 'function') window.showToast(msg);
     }
     return new Response(JSON.stringify({
@@ -220,7 +220,7 @@
     };
   }
 
-  // Settings → App → Privacy & Legal toggle. Called each time the settings
+  // Settings → Account → Allow AI features toggle. Called each time the settings
   // markup is (re)rendered; binds once per element.
   function bindSettings(container) {
     var toggle = (container || document).querySelector('#aiConsentToggle');

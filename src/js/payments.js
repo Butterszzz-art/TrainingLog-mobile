@@ -261,7 +261,7 @@
         <h3 id="stripeManagedTitle">Subscription</h3>
         <p class="payment-sub">You subscribed outside the App Store, so this subscription isn’t
           managed through your Apple ID. To change or cancel it, sign in to Pocket Coach in a web
-          browser and open Progress → Tools → Subscription.</p>
+          browser and open Settings → Account → Pocket Coach.</p>
         <button class="close-payment-modal" aria-label="Close" onclick="this.closest('.payment-method-modal').remove()">
           <span class="ui-icon">${(window.ICONS && window.ICONS.x) || '✕'}</span>
         </button>
