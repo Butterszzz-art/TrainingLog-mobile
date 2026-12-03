@@ -9,7 +9,7 @@ Copy these into App Store Connect. Limits are Apple's, in characters. Current le
 | Subtitle (≤30) | Gym log, macros & AI coach |
 | Primary category | Health & Fitness |
 | Secondary category | Sports |
-| Content rights | Does not contain, show or access third-party content |
+| Content rights | **Yes**, it shows third-party content (food data from USDA FoodData Central and Open Food Facts, under its Open Database License), and you have the rights to use it |
 | Age rating | Answer the questionnaire (user-generated content: **yes**, unrestricted web access: no, medical info: no). Then set the age to **16+** to match the Terms (section "Children"). |
 
 ## Version page
@@ -76,7 +76,7 @@ Pocket Coach is a training log and education tool, not medical advice.
 | Version | 1.0.0 |
 
 ## Screenshots (`docs/store/`)
-- **iPhone 6.9"** (1290 × 2796): `docs/store/iphone/01…06.png`, in that order. Apple scales these down for smaller iPhones.
+- **iPhone** ("iPhone with Dynamic Island", 1206 × 2622): `docs/store/iphone-6.3/01…06.png`, in that order. This is the size App Store Connect asks for now; Apple scales it for other iPhones. `docs/store/iphone/` has the same set at 1290 × 2796, in case the 6.9" slot comes back.
 - **iPad 13"** (2064 × 2752): `docs/store/ipad/01…06.png`.
 - **Subscription review screenshots** (1290 × 2796): `docs/store/review/paywall-monthly.png` for both monthly products, `paywall-annual.png` for both annual products.
 
