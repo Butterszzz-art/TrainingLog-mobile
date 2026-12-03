@@ -4531,8 +4531,10 @@
 <script src="src/js/coach-code.js"></script>
 <script src="src/js/plan-source.js"></script>
 <script src="src/js/ai-usage.js"></script>
+<script src="src/js/offseason-offer.js"></script>
 <script src="src/js/client-pro.js"></script>
 <script src="src/js/plan-offer.js"></script>
+<script src="src/js/one-time-offers.js"></script>
 <script src="src/js/payments.js"></script>
 <script src="src/js/payments-config.js"></script>
 <script src="src/js/plan-limits.js"></script>
@@ -5074,6 +5076,10 @@ async function loadUserPlan() {
     // subscription, and the web trial only once (src/js/plan-offer.js).
     window.currentSubscription = data.subscription || null;
     window.currentTrialInfo = data.trial || null;
+    // STORE-6: end of all pass time (stacked passes) and Lifetime.
+    window.currentPassUntil = data.passUntil || null;
+    window.currentFounderLifetime = data.founderLifetime === true;
+    try { localStorage.setItem('userPassUntil', window.currentPassUntil || ''); } catch (e) { /* quota */ }
     try {
       localStorage.setItem('userSubscription', data.subscription ? JSON.stringify(data.subscription) : '');
       localStorage.setItem('userTrialInfo', data.trial ? JSON.stringify(data.trial) : '');
@@ -5090,6 +5096,9 @@ async function loadUserPlan() {
     // Pro included by the user's coach (PAY2-9); null when not coached.
     window.currentClientPro = data.clientPro || null;
     try { localStorage.setItem('userClientPro', data.clientPro ? JSON.stringify(data.clientPro) : ''); } catch (e) { /* quota */ }
+    // Per-account offers (PAY2-10 D: off-season after a pass). Never cached:
+    // an offer is shown only from a fresh server answer.
+    window.currentOffers = data.offers || null;
     if (window.PocketCoachClientPro) setTimeout(window.PocketCoachClientPro.check, 1500);
     // Coach Mode depends on the plan — re-apply now that we know it.
     if (typeof applyAppModeToNavigation === 'function') applyAppModeToNavigation();
@@ -5103,6 +5112,8 @@ async function loadUserPlan() {
     try { window.currentAiUsage = JSON.parse(localStorage.getItem('userAiUsage') || 'null'); } catch (e) { window.currentAiUsage = null; }
     if (window.PocketCoachAiUsage) window.PocketCoachAiUsage.set(window.currentAiUsage);
     try { window.currentClientPro = JSON.parse(localStorage.getItem('userClientPro') || 'null'); } catch (e) { window.currentClientPro = null; }
+    window.currentOffers = null;
+    window.currentPassUntil = localStorage.getItem('userPassUntil') || null;
     try { window.currentSubscription = JSON.parse(localStorage.getItem('userSubscription') || 'null'); } catch (e) { window.currentSubscription = null; }
     try { window.currentTrialInfo = JSON.parse(localStorage.getItem('userTrialInfo') || 'null'); } catch (e) { window.currentTrialInfo = null; }
     window.dispatchEvent(new CustomEvent('pc:plan-loaded', { detail: { plan: window.currentUserPlan, cached: true } }));
@@ -5190,6 +5201,12 @@ function annualSavingPct(key) {
 // until StoreKit has loaded the products — see src/js/payments.js.
 function planPrice(key, billing) {
   var offer = planOffer(key, billing);
+  // Off-season offer after a pass (src/js/offseason-offer.js): the first-year
+  // price on Pro annual, for a new subscription only. null → normal price.
+  if (key === 'pro' && billing === 'annual' && offer.state === 'new' && window.PocketCoachOffseason) {
+    var off = window.PocketCoachOffseason.price();
+    if (off) return off;
+  }
   if (usesAppleIAP()) {
     var ap = window.pocketCoachPayments.applePrice(key, billing);
     // applePrice only includes the trial when this Apple ID can still get it;
@@ -5247,8 +5264,18 @@ function showOtherStoreNotice() {
 // standard subscription disclosure.
 function subscriptionTermsHtml(price) {
   var links = '<a href="terms.html">Terms of Use</a> · <a href="privacy.html">Privacy Policy</a>';
+  // Off-season: the first year is discounted; renewal is at the standard price.
+  if (price.renewal) {
+    return (usesAppleIAP()
+      ? 'Payment of ' + price.headline + ' for the first year is charged to your Apple ID when you confirm. The subscription renews automatically at the standard price of '
+        + price.renewal + ' unless it is cancelled at least 24 hours before the end of the current period. Manage or cancel it in your Apple ID settings. '
+      : 'You pay ' + price.headline + ' for the first year. Your subscription then renews automatically at the standard price of ' + price.renewal + ' until you cancel. '
+        + 'Manage or cancel any time from Settings → Account → Pocket Coach. ') + links;
+  }
+  // Founding Coach (iOS, STORE-6): the same disclosure plus what "founding" means.
+  var founding = price.founding && window.OneTimeOffers ? window.OneTimeOffers.FOUNDING_LINE + '. ' : '';
   if (usesAppleIAP()) {
-    return 'Payment is charged to your Apple ID when you confirm. The subscription renews automatically at '
+    return founding + 'Payment is charged to your Apple ID when you confirm. The subscription renews automatically at '
       + price.billed + ' unless it is cancelled at least 24 hours before the end of the current period'
       + (price.trial ? ' (including the free trial)' : '') + '. Manage or cancel it in your Apple ID settings. ' + links;
   }
@@ -5324,7 +5351,11 @@ function continueCheckout(btn, plan, billing) {
     return;
   }
   btn.closest('.payment-method-modal').remove();
-  pocketCoachPayments.purchase(plan, billing, { withdrawalWaiver: !!(waiver && waiver.checked) });
+  // The server checks the off-season offer again; this only asks for it.
+  var price = planPrice(plan, billing);
+  var opts = { withdrawalWaiver: !!(waiver && waiver.checked) };
+  if (price && price.offer) opts.offer = price.offer;
+  pocketCoachPayments.purchase(plan, billing, opts);
 }
 window.continueCheckout = continueCheckout;
 
@@ -5340,9 +5371,17 @@ async function checkoutWithStripe(plan, billing, opts) {
       headers: Object.assign({ 'Content-Type': 'application/json' }, typeof getAuthHeaders === 'function' ? getAuthHeaders() : {}),
       body: JSON.stringify(Object.assign(
         { username: username, plan: plan, billing: billing, withdrawalWaiver: !!(opts && opts.withdrawalWaiver) },
-        opts && opts.product ? { product: opts.product } : {}))
+        opts && opts.product ? { product: opts.product } : {},
+        opts && opts.offer ? { offer: opts.offer } : {}))
     });
     var data = await res.json();
+    if (data.code === 'offer_not_eligible') {
+      // The offer ended (or was used): show the normal price again.
+      window.currentOffers = null;
+      if (typeof nativeToast === 'function') nativeToast('That offer isn\'t available any more. Please choose your plan again.', 'error');
+      if (typeof loadUserPlan === 'function') loadUserPlan();
+      return;
+    }
     if (data.code === 'sold_out') {
       if (typeof nativeToast === 'function') nativeToast('Sorry, that\'s sold out.', 'error');
       if (window.PaymentsConfig) window.PaymentsConfig.refresh({ force: true });
@@ -5387,12 +5426,12 @@ var UPGRADE_PLANS = {
   coach: {
     name: 'Coach', badge: 'For coaches', chip: 'mx-chip--brass', cardCls: 'pod--warn',
     monthlyMinor: 2400, annualMinor: 19900,
-    sub: 'Everything in Pro, plus your coaching dashboard. Unlimited clients, one flat price. Your clients get Pocket Coach Pro included.',
+    sub: 'Everything in Pro, plus your coaching dashboard. Unlimited clients, one flat price. Pocket Coach Pro included for up to 10 of your clients.',
     features: [
       ['users', 'Full coaching dashboard'],
-      ['sparkles', 'Pro included for your clients'],
+      ['sparkles', 'Pro included for 10 clients'],
       ['clipboard', 'Client roster'],
-      ['pencil', 'AI draft messages'],
+      ['pencil', 'AI draft messages · 400 AI credits a month'],
       ['barChart', 'Compliance tracking'],
       ['creditCard', 'Flat fee — no per-client']
     ]
@@ -5482,9 +5521,16 @@ function openUpgradeModal(defaultPlan, opts) {
     +   '<a href="terms.html">Terms of Use</a> · <a href="privacy.html">Privacy Policy</a></p>'
     + '</div>';
   document.body.appendChild(overlay);
-  if (apple) window.pocketCoachPayments.loadAppleProducts().then(function () {
+  if (apple) Promise.all([
+    window.pocketCoachPayments.loadAppleProducts(),
+    window.PaymentsConfig ? window.PaymentsConfig.refresh() : null,
+  ]).then(function () {
     appleProductsSettled = true;
+    if (!overlay.isConnected) return;
     refreshModalPrices();
+    // Passes/Lifetime appear once StoreKit and the server both have them.
+    var extras = document.getElementById('upgExtras');
+    if (extras) extras.innerHTML = upgradeExtrasHtml();
   });
   // Web/Android: what Stripe sells right now (prices, sold out, coming soon).
   if (!apple && window.PaymentsConfig) window.PaymentsConfig.refresh().then(function () {
@@ -5502,17 +5548,59 @@ function saveChipText() {
   return pct ? 'Save up to ' + pct + '%' : 'Annual billing';
 }
 
-// Web-only one-off and limited offers (iOS v1 sells subscriptions only).
+// Web/Android one-off and limited offers (iOS: appleExtrasHtml above).
 // Shown only when the backend has a price for them; see isOfferVisible.
 var UPGRADE_EXTRAS = {
   'founding-coach': { name: 'Founding Coach', desc: 'The Coach plan at the founding price, kept for as long as you stay subscribed. Limited to 50 coaches.', per: ' per month' },
   'prep-pass': { name: 'Prep Pass', desc: '16 weeks of Pro for one payment. No subscription. Buying another adds 16 more weeks.', per: '' },
   'meet-pass': { name: 'Meet Pass', desc: '8 weeks of Pro for one payment. No subscription.', per: '' },
-  'lifetime': { name: 'Founder Lifetime', desc: 'Pro for life, one payment. Limited to 100 founders.', per: '' }
+  // The price comes from Stripe (STRIPE_PRICE_LIFETIME, €199), never from here.
+  'lifetime': { name: 'Founder Lifetime', desc: 'Pro forever · Founder edition: limited to 100', per: ' one-time', inlinePrice: true }
 };
 
+// iOS (STORE-6): Meet Pass, Prep Pass and Lifetime from the App Store, only
+// when the server and StoreKit both have them (PaymentsConfig.isOfferVisible).
+// Founding Coach replaces Coach monthly on the Coach card instead.
+function appleExtrasHtml() {
+  var pay = window.pocketCoachPayments;
+  if (!window.PaymentsConfig || !pay || !window.OneTimeOffers) return '';
+  var rows = ['meet-pass', 'prep-pass', 'lifetime'].filter(function (id) { return window.PaymentsConfig.isOfferVisible(id); }).map(function (id) {
+    var price = pay.appleOneTimePrice(id);
+    var copy = price && window.OneTimeOffers.copyFor(id, price.headline, { passUntil: window.currentPassUntil });
+    if (!copy) return '';
+    return '<li class="upg-extra"><div class="upg-extra-copy"><strong>' + copy.name + '</strong><p class="mx-meta">' + copy.line + '</p>'
+      + (copy.note ? '<p class="mx-meta upg-extra-note">' + copy.note + '</p>' : '') + '</div>'
+      + '<button type="button" class="mx-outline upg-extra-btn" onclick="this.closest(\'.payment-method-modal\').remove();openAppleOneTimeSheet(\'' + id + '\')">' + price.headline + '</button></li>';
+  }).filter(Boolean);
+  if (!rows.length) return '';
+  return '<section class="pod mx-pod upg-extras" aria-label="More ways to upgrade"><h4 class="pod-title mx-h3">More ways to upgrade</h4><ul class="upg-extras-list">' + rows.join('') + '</ul></section>';
+}
+
+// iOS confirm sheet for a pass or Lifetime: what it is, the localized
+// price, that it doesn't renew, Restore and the Terms.
+function openAppleOneTimeSheet(offerId) {
+  var pay = window.pocketCoachPayments;
+  var price = pay && pay.appleOneTimePrice(offerId);
+  var copy = price && window.OneTimeOffers && window.OneTimeOffers.copyFor(offerId, price.headline, { passUntil: window.currentPassUntil });
+  if (!copy) { subscriptionsUnavailable(); return; }
+  var modal = document.createElement('div');
+  modal.className = 'payment-method-modal';
+  modal.innerHTML = '<div class="payment-method-inner" role="dialog" aria-modal="true" aria-labelledby="oneTimeTitle">'
+    + '<h3 id="oneTimeTitle">' + copy.name + '</h3>'
+    + '<p class="payment-sub">' + copy.line + '</p>'
+    + (copy.note ? '<p class="payment-sub">' + copy.note + '</p>' : '')
+    + '<button class="pay-btn pay-stripe" onclick="this.closest(\'.payment-method-modal\').remove();pocketCoachPayments.purchaseOneTime(\'' + offerId + '\')"><span class="ui-icon">' + ICONS.creditCard + '</span> Continue</button>'
+    + '<button type="button" class="payment-restore" onclick="this.closest(\'.payment-method-modal\').remove();pocketCoachPayments.restore()">Restore Purchases</button>'
+    + '<p class="payment-note payment-terms">One payment, charged to your Apple ID when you confirm. It does not renew. <a href="terms.html">Terms of Use</a> · <a href="privacy.html">Privacy Policy</a></p>'
+    + '<button class="close-payment-modal" aria-label="Close" onclick="this.closest(\'.payment-method-modal\').remove()"><span class="ui-icon">' + ICONS.x + '</span></button>'
+    + '</div>';
+  document.body.appendChild(modal);
+}
+window.openAppleOneTimeSheet = openAppleOneTimeSheet;
+
 function upgradeExtrasHtml() {
-  if (usesAppleIAP() || !window.PaymentsConfig) return '';
+  if (usesAppleIAP()) return appleExtrasHtml();
+  if (!window.PaymentsConfig) return '';
   var rows = Object.keys(UPGRADE_EXTRAS).filter(function (id) { return window.PaymentsConfig.isOfferVisible(id); }).map(function (id) {
     var x = UPGRADE_EXTRAS[id];
     var state = window.PaymentsConfig.offerState(id);
@@ -5521,7 +5609,8 @@ function upgradeExtrasHtml() {
     var btn = state === 'sold_out'
       ? '<button type="button" class="mx-outline upg-extra-btn" disabled aria-disabled="true">Sold out</button>'
       : '<button type="button" class="mx-outline upg-extra-btn" onclick="this.closest(\'.payment-method-modal\').remove();openOfferCheckout(\'' + id + '\')">' + (priceText || 'Buy') + '</button>';
-    return '<li class="upg-extra"><div class="upg-extra-copy"><strong>' + x.name + '</strong><p class="mx-meta">' + x.desc + '</p></div>' + btn + '</li>';
+    var meta = x.inlinePrice && priceText ? priceText + ' · ' + x.desc : x.desc;
+    return '<li class="upg-extra"><div class="upg-extra-copy"><strong>' + x.name + '</strong><p class="mx-meta">' + meta + '</p></div>' + btn + '</li>';
   });
   if (!rows.length) return '';
   return '<section class="pod mx-pod upg-extras" aria-label="More ways to upgrade"><h4 class="pod-title mx-h3">More ways to upgrade</h4><ul class="upg-extras-list">' + rows.join('') + '</ul></section>';
@@ -5540,8 +5629,10 @@ function openOfferCheckout(offerId) {
   modal.className = 'payment-method-modal';
   modal.innerHTML = '<div class="payment-method-inner">'
     + '<h3>' + x.name + '</h3>'
-    + '<p class="payment-sub">' + priceText + (oneOff ? ' · one payment' : '') + '</p>'
-    + '<p class="payment-sub">' + x.desc + '</p>'
+    + (x.inlinePrice
+      ? '<p class="payment-sub">' + priceText + ' · ' + x.desc + '</p>'
+      : '<p class="payment-sub">' + priceText + (oneOff ? ' · one payment' : '') + '</p>'
+        + '<p class="payment-sub">' + x.desc + '</p>')
     + '<label class="payment-waiver"><input type="checkbox" id="withdrawalWaiver"> '
     + '<span>I want access to start straight away. I understand that ' + (oneOff
         ? 'I lose my 14-day right of withdrawal once access starts.'
@@ -5630,6 +5721,9 @@ function renderSubscriptionPanel() {
     ? window.PlanSource.describePlanSource({
         plan: plan, source: window.currentPlanSource, expiresAt: window.currentPlanExpiresAt,
         subStatus: window.currentSubStatus,
+        founding: !!(window.currentSubscription && window.currentSubscription.founding),
+        billing: window.currentSubscription && window.currentSubscription.billing,
+        passUntil: window.currentPassUntil,
         coachName: window.currentClientPro && window.currentClientPro.coachName,
         coachUsername: window.currentCoachPro && window.currentCoachPro.coachUsername,
       })

@@ -1,14 +1,19 @@
 // What the app may sell, and where (backend GET /api/payments/config).
 //
-//   window.paymentsConfig  { stripe: { enabled, mode, products }, apple: { enabled } }
+//   window.paymentsConfig  { stripe: { enabled, mode, products },
+//                            apple: { enabled, products: { meetPass, prepPass, lifetime, foundingCoach } } }
 //                          — the last good answer (also kept in localStorage),
 //                          or a disabled stand-in. Never throws; a failed fetch
 //                          never blocks the rest of the app.
 //   PaymentsConfig.isOfferVisible(offerId)
 //                          the one switch for which offers a platform shows.
-//                          iOS v1 sells the four App Store subscriptions only;
-//                          passes, Lifetime and Founding Coach are web-only
-//                          until v1.1 (add them to IOS_OFFERS then).
+//                          iOS (STORE-6): the four subscriptions always; a
+//                          pass or Lifetime only when the server lists it
+//                          (apple.products: available, not sold out) AND
+//                          StoreKit loaded it, and never on top of a live
+//                          auto-renewing subscription. Founding Coach shows in
+//                          place of Coach monthly (payments.js), not as an
+//                          extra. Anything missing → hidden, no dead buttons.
 //   PaymentsConfig.offerState(offerId)  'available' | 'sold_out' | 'coming_soon'
 //   PaymentsConfig.stripePrice(offerId) { amount, currency, interval } or null
 //
@@ -25,10 +30,19 @@
   const MAX_AGE_MS = 10 * 60 * 1000;
   const SUBSCRIPTION_OFFERS = ['pro-monthly', 'pro-annual', 'coach-monthly', 'coach-annual'];
   const EXTRA_OFFERS = ['founding-coach', 'prep-pass', 'meet-pass', 'lifetime'];
-  // iOS v1: App Store subscriptions only.
+  // iOS: the App Store subscriptions; one-time offers per iosOneTimeVisible.
   const IOS_OFFERS = new Set(SUBSCRIPTION_OFFERS);
+  const IOS_ONE_TIME = new Set(['prep-pass', 'meet-pass', 'lifetime']);
 
-  const DISABLED = Object.freeze({ stripe: { enabled: false, mode: null, products: {} }, apple: { enabled: false } });
+  function iosOneTimeVisible(offerId) {
+    const pay = global.pocketCoachPayments;
+    if (!pay || typeof pay.oneTimeProduct !== 'function') return false;
+    if (!pay.oneTimeProduct(offerId)) return false;
+    // No point buying pass time or Lifetime on top of a subscription.
+    return !(typeof pay.hasAutoRenewingSubscription === 'function' && pay.hasAutoRenewingSubscription());
+  }
+
+  const DISABLED = Object.freeze({ stripe: { enabled: false, mode: null, products: {} }, apple: { enabled: false, products: {} } });
 
   function platform() {
     const cap = global.Capacitor;
@@ -83,7 +97,7 @@
   }
 
   function isOfferVisible(offerId) {
-    if (platform() === 'ios') return IOS_OFFERS.has(offerId);
+    if (platform() === 'ios') return IOS_OFFERS.has(offerId) || (IOS_ONE_TIME.has(offerId) && iosOneTimeVisible(offerId));
     if (SUBSCRIPTION_OFFERS.includes(offerId)) return true; // shown even when sales are off ("coming soon")
     const entry = productEntry(offerId);
     return !!(entry && entry.available);

@@ -25,6 +25,12 @@ Base URL: `https://us-central1-pocketcoach-280c4.cloudfunctions.net/api`
   - [ ] Rank Coach above Pro in the group.
   - [ ] Add an introductory offer (free trial) to each product, matching the web trial (7 days).
   - [ ] Give each product a display name, a description and a review screenshot of the paywall.
+  - [ ] PAY2-10 off-season offer: `com.pocketcoach.app.pro.annual.offseason` in the same group, **same level as Pro annual**, standard price €79 (closest price point), introductory offer **Pay Up Front, 1 year, €59** (closest price point), plus a review screenshot. No free trial on this one. If it's missing, the app quietly sells the normal Pro annual.
+- [ ] STORE-6 (optional: if missing, the app hides these offers and sells only the subscriptions above):
+  - [ ] In the "Pocket Coach" group: `com.pocketcoach.app.coach.founding.monthly` (Founding Coach), same level as Coach monthly, at the founding price.
+  - [ ] In-App Purchases → **Non-Renewing Subscription** `com.pocketcoach.app.pass.meet` (Meet Pass) and `com.pocketcoach.app.pass.prep` (Prep Pass).
+  - [ ] In-App Purchases → **Non-Consumable** `com.pocketcoach.app.lifetime` (Founder Lifetime), €199.99 price point.
+  - [ ] A display name, description and review screenshot for each, and submit them with the app version.
 - [ ] Users and Access → Integrations → **In-App Purchase** key: download the `.p8` and note the Key ID and Issuer ID.
 - [ ] App Information: note the numeric **Apple ID**.
 - [ ] Users and Access → **Sandbox**: create a sandbox tester with a fresh email alias.
@@ -43,8 +49,9 @@ Base URL: `https://us-central1-pocketcoach-280c4.cloudfunctions.net/api`
   - Founding Coach monthly
   - Prep Pass
   - Meet Pass
-  - Founder Lifetime
+  - Founder Lifetime: **€199** (PAY2-10). Archive the old Lifetime price and point `STRIPE_PRICE_LIFETIME` at the new one.
 - [ ] Note every `price_…` ID.
+- [ ] Coupon `OFFSEASON`: €20 off, duration once, restricted to the Pro annual price (test and live). Put its id in `STRIPE_COUPON_OFFSEASON`.
 - [ ] Optional: set up Stripe Tax and then `STRIPE_AUTOMATIC_TAX=true`.
 - [ ] Once the backend is deployed (section 3): Developers → Webhooks → add `…/api/api/stripe/webhook` with these events:
   - `checkout.session.completed`
@@ -104,7 +111,7 @@ Run this on a TestFlight build, signed in with the **sandbox tester** (Settings 
   - [ ] `appleNotifications` shows `DID_CHANGE_RENEWAL_PREF` (`UPGRADE`) as `granted`.
 - [ ] **Restore on reinstall.**
   - [ ] Delete the app, reinstall it from TestFlight and sign in to the same account.
-  - [ ] All → Settings → Account → Restore purchases → toast "Your subscription has been restored."
+  - [ ] All → Settings → Account → Restore purchases → toast "Your purchases have been restored."
 - [ ] **Restore from another account.** Sign in to a different Pocket Coach account and tap Restore. Expect the account-mismatch message; no plan is granted.
 - [ ] **Cancel.**
   - [ ] Cancel in Settings → App Store → Sandbox Account → Manage → Subscriptions.
@@ -114,5 +121,10 @@ Run this on a TestFlight build, signed in with the **sandbox tester** (Settings 
   - [ ] Checkout Pro → webhook → `users/{uid}` shows Pro.
   - [ ] Cancel in the portal → `customer.subscription.deleted` → Free at period end.
   - [ ] Buy a Prep Pass → `entitlements/pass_<session>` covers 16 weeks.
+- [ ] **Passes and Lifetime (STORE-6).**
+  - [ ] Buy Meet Pass → Pro until today + 8 weeks. Buy it again → 8 more weeks. Settings shows "Pro (Meet Pass) until …".
+  - [ ] Delete and reinstall, then Restore → the same end date (no extra time).
+  - [ ] Buy Lifetime (another tester) → Pro, no expiry, Settings shows "Pro (Lifetime)". Restore on a fresh install works.
+  - [ ] Founding Coach shows in place of Coach monthly. Set `offerCounters/founding-coach.count` to 50 → it disappears and regular Coach monthly comes back (config is cached for up to a minute).
 - [ ] **Cross-rail.** A user with an active Stripe Coach subscription who lets an Apple subscription expire stays on Coach.
 - [ ] Then flip `submit_to_app_store: true`, or submit from App Store Connect.

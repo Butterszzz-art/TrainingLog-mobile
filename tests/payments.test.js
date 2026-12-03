@@ -9,7 +9,7 @@ const PRODUCTS = [
     introductoryPrice: { paymentMode: 2, numberOfPeriods: 1, subscriptionPeriod: { numberOfUnits: 1, unit: 1 } } },
   { identifier: 'com.pocketcoach.app.pro.annual', priceString: '€79.99', introductoryPrice: null },
   { identifier: 'com.pocketcoach.app.coach.monthly', priceString: '€17.99', introductoryPrice: null },
-  { identifier: 'com.pocketcoach.app.coach.annual', priceString: '€149.99', introductoryPrice: null },
+  { identifier: 'com.pocketcoach.app.coach.annual', priceString: '€139.99', introductoryPrice: null },
 ];
 
 // Loads payments.js with a fake Capacitor bridge (StoreKit) and fake backend.
@@ -59,12 +59,12 @@ describe('App Store prices', () => {
     const { pay, nativeCalls } = setup();
     await pay.loadAppleProducts();
     expect(nativeCalls[0]).toMatchObject({ plugin: 'NativePurchases', method: 'getProducts', options: { productType: 'subs' } });
-    expect(nativeCalls[0].options.productIdentifiers).toHaveLength(4);
+    expect(nativeCalls[0].options.productIdentifiers).toHaveLength(6);
     expect(pay.applePrice('pro', 'monthly')).toEqual({
       headline: '€9.99', per: '/month', note: '', billed: '€9.99 per month', trial: '7-day free trial',
     });
     // Annual shows the billed yearly amount, not a per-month figure.
-    expect(pay.applePrice('coach', 'annual')).toMatchObject({ headline: '€149.99', billed: '€149.99 per year', trial: '' });
+    expect(pay.applePrice('coach', 'annual')).toMatchObject({ headline: '€139.99', billed: '€139.99 per year', trial: '' });
   });
 
   test('missing products leave prices unavailable', async () => {
