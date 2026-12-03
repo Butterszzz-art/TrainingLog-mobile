@@ -81,14 +81,33 @@ def pem(raw):
 
 def describe_key(raw):
     """Shape of the key, for a failure message (no key material)."""
-    return (f'{len(raw)} chars, {raw.count(chr(10))} newlines, literal \\n: {raw.count(chr(92) + "n")}, '
+    ref = raw.strip().split(':', 1)[0] + ':…' if raw.strip().startswith('@') else 'none'
+    return (f'reference: {ref}, {len(raw)} chars, {raw.count(chr(10))} newlines, literal \\n: {raw.count(chr(92) + "n")}, '
             f'BEGIN marker: {"BEGIN" in raw}, EC marker: {"EC PRIVATE" in raw}')
 
 
+def resolve(value, depth=0):
+    """Codemagic CLI-style references: '@file:/path' and '@env:NAME' (also a
+    bare file path). The reference itself is a path or a name, not a secret,
+    so it may be shown in an error."""
+    v = value.strip()
+    if depth < 3 and v.startswith('@file:'):
+        path = os.path.expanduser(v[len('@file:'):])
+        if not os.path.isfile(path):
+            raise SystemExit(f'App Store Connect key file not found: {path}')
+        return resolve(open(path).read(), depth + 1)
+    if depth < 3 and v.startswith('@env:'):
+        name = v[len('@env:'):]
+        if name not in os.environ:
+            raise SystemExit(f'App Store Connect key points at unset variable {name}')
+        return resolve(os.environ[name], depth + 1)
+    if depth < 3 and '\n' not in v and len(v) < 300 and os.path.isfile(os.path.expanduser(v)):
+        return resolve(open(os.path.expanduser(v)).read(), depth + 1)
+    return value
+
+
 def token():
-    raw = os.environ['APP_STORE_CONNECT_PRIVATE_KEY']
-    if os.path.isfile(raw.strip()):
-        raw = open(raw.strip()).read()
+    raw = resolve(os.environ['APP_STORE_CONNECT_PRIVATE_KEY'])
     key = raw if 'EC PRIVATE KEY' in raw else pem(raw)
     now = int(time.time())
     try:
@@ -97,8 +116,8 @@ def token():
     except Exception as e:
         raise SystemExit(f'Could not read the App Store Connect private key ({describe_key(raw)}): {type(e).__name__}')
     return jwt.encode(
-        {'iss': os.environ['APP_STORE_CONNECT_ISSUER_ID'], 'iat': now, 'exp': now + 1000, 'aud': 'appstoreconnect-v1'},
-        key, algorithm='ES256', headers={'kid': os.environ['APP_STORE_CONNECT_KEY_IDENTIFIER'], 'typ': 'JWT'},
+        {'iss': resolve(os.environ['APP_STORE_CONNECT_ISSUER_ID']).strip(), 'iat': now, 'exp': now + 1000, 'aud': 'appstoreconnect-v1'},
+        key, algorithm='ES256', headers={'kid': resolve(os.environ['APP_STORE_CONNECT_KEY_IDENTIFIER']).strip(), 'typ': 'JWT'},
     )
 
 
