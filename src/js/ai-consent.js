@@ -161,7 +161,40 @@
     try { return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); } catch (e) { return ''; }
   }
 
+  // A short message where showToast doesn't exist (the coach dashboard).
+  function notice(msg) {
+    if (typeof window.showToast === 'function') { window.showToast(msg); return; }
+    var doc = window.document;
+    if (!doc || !doc.body) return;
+    var el = doc.createElement('div');
+    el.className = 'ai-allowance-banner';
+    el.setAttribute('role', 'status');
+    el.textContent = msg;
+    doc.body.appendChild(el);
+    setTimeout(function () { el.remove(); }, 6000);
+  }
+
+  // Coach allowance used up (PAY2-10 B): the server's own wording, which
+  // carries the reset date and the Coach Business line. Shown for any coach
+  // AI action; non-AI coach functions never get here.
+  function coachQuotaMessage(error) {
+    if (!error || error.code !== 'ai.quota_exceeded') return null;
+    if (error.tier !== 'coach' && error.tier !== 'coachBusiness') return null;
+    if (error.message) return error.message;
+    var when = formatResetDate(error.resetsAt);
+    return 'Monthly AI allowance reached.' + (when ? ' Resets on ' + when + '.' : '') + ' Unlimited AI comes with Coach Business.';
+  }
+
   function promptForPlanError(error) {
+    var coachMsg = coachQuotaMessage(error);
+    if (coachMsg) {
+      var t = Date.now();
+      if (t - lastUpgradePrompt < 3000) return;
+      lastUpgradePrompt = t;
+      window.__pcAiAction = null;
+      notice(coachMsg);
+      return;
+    }
     if (!isUserInitiatedAi()) return; // auto-loading AI: stay quiet
     var now = Date.now();
     if (now - lastUpgradePrompt < 3000) return;

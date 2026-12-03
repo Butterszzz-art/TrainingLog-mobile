@@ -23,12 +23,19 @@
 
   // Must match PRODUCT_PLAN_MAP in the backend and the products created in
   // App Store Connect (one subscription group).
+  // annualOffseason (PAY2-10 D): Pro annual at the same level in the same
+  // group, whose introductory offer (pay up front, 1 year) is the off-season
+  // price. Sold in place of Pro annual only to pass holders the backend says
+  // are eligible (src/js/offseason-offer.js) and who can still get Apple's
+  // introductory offer; otherwise the normal Pro annual.
   const APPLE_PRODUCTS = {
-    pro:   { monthly: 'com.pocketcoach.app.pro.monthly',   annual: 'com.pocketcoach.app.pro.annual' },
+    pro:   { monthly: 'com.pocketcoach.app.pro.monthly',   annual: 'com.pocketcoach.app.pro.annual',
+             annualOffseason: 'com.pocketcoach.app.pro.annual.offseason' },
     coach: { monthly: 'com.pocketcoach.app.coach.monthly', annual: 'com.pocketcoach.app.coach.annual' },
   };
   const ALL_PRODUCT_IDS = Object.values(APPLE_PRODUCTS).flatMap(p => Object.values(p));
   // SKProductDiscount.paymentMode / SubscriptionPeriod.unit from StoreKit.
+  const PAYMENT_MODE_PAY_UP_FRONT = 1;
   const PAYMENT_MODE_FREE_TRIAL = 2;
   const PERIOD_UNITS = ['day', 'week', 'month', 'year'];
 
@@ -160,14 +167,42 @@
     };
   }
 
+  // The off-season product when it should be sold now, else null: the
+  // backend says eligible, this Apple ID can still get an introductory offer,
+  // and the product loaded with its pay-up-front intro price.
+  function offseasonProduct() {
+    const off = window.PocketCoachOffseason;
+    if (!off || typeof off.isEligible !== 'function' || !off.isEligible()) return null;
+    if (!appleTrialEligible()) return null;
+    const product = appleProducts && appleProducts[APPLE_PRODUCTS.pro.annualOffseason];
+    const intro = product && product.introductoryPrice;
+    if (!intro || intro.paymentMode !== PAYMENT_MODE_PAY_UP_FRONT || !intro.priceString) return null;
+    return product;
+  }
+
+  // The off-season price in the App Store's currency, or null.
+  function appleOffseasonPrice() {
+    const product = offseasonProduct();
+    if (!product) return null;
+    const first = product.introductoryPrice.priceString;
+    return {
+      headline: first, per: ' first year', note: 'Off-season price · then ' + product.priceString + '/year',
+      billed: first + ' for the first year, then ' + product.priceString + ' per year',
+      renewal: product.priceString + ' per year after the first year',
+      trial: '', offer: 'offseason', firstYearText: first,
+    };
+  }
+
   /* ── Purchase / restore / manage ─────────────────────────── */
 
   let busy = false;
 
   async function purchaseViaApple(plan, billing) {
     if (busy) return { busy: true };
-    const productIdentifier = APPLE_PRODUCTS[plan] && APPLE_PRODUCTS[plan][billing];
+    let productIdentifier = APPLE_PRODUCTS[plan] && APPLE_PRODUCTS[plan][billing];
     if (!productIdentifier) throw new Error('Unknown plan.');
+    // Off-season offer in place of Pro annual; quietly the normal one if not.
+    if (plan === 'pro' && billing === 'annual' && offseasonProduct()) productIdentifier = APPLE_PRODUCTS.pro.annualOffseason;
     busy = true;
     try {
       const { appAccountToken } = await api('GET', '/api/iap/apple/account-token');
@@ -305,6 +340,7 @@
     usesAppleIAP,
     loadAppleProducts,
     applePrice,
+    appleOffseasonPrice,
     appleTrialEligible,
     purchase,
     restore,

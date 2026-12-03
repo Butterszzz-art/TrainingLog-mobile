@@ -25,6 +25,7 @@ Base URL: `https://us-central1-pocketcoach-280c4.cloudfunctions.net/api`
   - [ ] Rank Coach above Pro in the group.
   - [ ] Add an introductory offer (free trial) to each product, matching the web trial (7 days).
   - [ ] Give each product a display name, a description and a review screenshot of the paywall.
+  - [ ] PAY2-10 off-season offer: `com.pocketcoach.app.pro.annual.offseason` in the same group, **same level as Pro annual**, standard price €79 (closest price point), introductory offer **Pay Up Front, 1 year, €59** (closest price point), plus a review screenshot. No free trial on this one. If it's missing, the app quietly sells the normal Pro annual.
 - [ ] Users and Access → Integrations → **In-App Purchase** key: download the `.p8` and note the Key ID and Issuer ID.
 - [ ] App Information: note the numeric **Apple ID**.
 - [ ] Users and Access → **Sandbox**: create a sandbox tester with a fresh email alias.
@@ -43,8 +44,9 @@ Base URL: `https://us-central1-pocketcoach-280c4.cloudfunctions.net/api`
   - Founding Coach monthly
   - Prep Pass
   - Meet Pass
-  - Founder Lifetime
+  - Founder Lifetime: **€199** (PAY2-10). Archive the old €149 price and point `STRIPE_PRICE_LIFETIME` at the new one.
 - [ ] Note every `price_…` ID.
+- [ ] Coupon `OFFSEASON`: €20 off, duration once, restricted to the Pro annual price (test and live). Put its id in `STRIPE_COUPON_OFFSEASON`.
 - [ ] Optional: set up Stripe Tax and then `STRIPE_AUTOMATIC_TAX=true`.
 - [ ] Once the backend is deployed (section 3): Developers → Webhooks → add `…/api/api/stripe/webhook` with these events:
   - `checkout.session.completed`

@@ -20,6 +20,8 @@ const FIREBASE_API_KEY = 'AIzaSyCgZTztfMhwQdRfc4no_ZduDEfOv30gMcY';
 let _token = localStorage.getItem('token') || null;
 let _username = localStorage.getItem('coachUser') || null;
 let _clients = [];
+// Client Pro seats { used, limit } from the roster (src/js/client-pro-seats.js).
+let _clientProSeats = null;
 let _activeFilter = 'all';
 let _searchQuery = '';
 let _selectedClientId = null;
@@ -214,11 +216,15 @@ async function loadClients() {
     // (see renderClientList/renderWorkspace) rather than papering over it
     // with fabricated demo clients, which is what this used to do.
     _clients = Array.isArray(data.clients) ? data.clients : [];
+    _clientProSeats = data.clientProSeats || null;
+    // The coach's own AI allowance: the one-time 80% notice (src/js/ai-usage.js).
+    if (window.PocketCoachAiUsage && data.ai) window.PocketCoachAiUsage.set(data.ai, { coach: true });
   } catch {
     _clients = [];
     _clientsLoadError = true;
   }
 
+  renderSeatMeter();
   renderClientList();
   renderWorkspace();
 }
@@ -260,14 +266,70 @@ function renderClientList() {
       + (pending ? '<span class="client-checkbox"></span>' : '<input type="checkbox" class="client-checkbox" ' + (isChecked ? 'checked' : '') + ' onclick="event.stopPropagation(); toggleBulk(\'' + id + '\')" aria-label="Select ' + escapeHtml(c.clientName) + '">')
       + '<div class="client-avatar" data-avatar-user="' + escapeHtml(c.clientName || '') + '">' + initials + '</div>'
       + '<div class="client-info"><div class="client-name">' + escapeHtml(c.clientName || 'Unknown')
-      // Client Pro (PAY2-9): Pro included while you're actively coaching them.
-      + (c.clientPro === 'active' ? ' <span class="client-pro-badge">Pro</span>' : '')
+      // Client Pro (PAY2-9/10): "Pro (from coach)" for a seat, "Client" otherwise.
+      + clientProBadgeHtml(c)
       + '</div>'
       + (c.clientPro === 'paused_inactive' ? '<div class="client-pro-paused">Pro paused, no activity in 30 days</div>' : '')
       + '<div class="client-meta">' + meta + '</div></div>'
       + '<div class="client-alert ' + (pending ? 'pending' : escapeHtml(c.alertStatus || 'ok')) + '"></div></div>';
   }).join('');
   updateFilterCounts();
+}
+
+function clientProBadgeHtml(c) {
+  const label = window.ClientProSeats ? window.ClientProSeats.badgeLabel(c) : (c.clientPro === 'active' ? 'Pro (from coach)' : '');
+  if (!label) return '';
+  const pro = c.clientPro === 'active' || c.clientPro === 'own_pro';
+  return ' <span class="client-pro-badge' + (pro ? '' : ' client-pro-badge--client') + '">' + escapeHtml(label) + '</span>';
+}
+
+// "Client Pro seats: 7 / 10" above the roster.
+function renderSeatMeter() {
+  const el = document.getElementById('clientProSeatMeter');
+  if (!el) return;
+  const text = window.ClientProSeats ? window.ClientProSeats.meterText(_clientProSeats) : '';
+  el.textContent = text;
+  el.hidden = !text;
+  el.classList.toggle('is-full', !!(window.ClientProSeats && window.ClientProSeats.atLimit(_clientProSeats)));
+}
+
+// Gives or takes back a client's Client Pro seat (PAY2-10 A). At the limit
+// the server says seat_limit and the client keeps Client access.
+async function toggleClientPro(id, enabled, input) {
+  if (input) input.disabled = true;
+  try {
+    const res = await coachFetch(SERVER_URL + '/api/coach/clients/' + encodeURIComponent(id) + '/client-pro', {
+      method: 'POST', headers: { ...authHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(data?.error?.message || 'Could not update Client Pro.');
+    if (data.seats) _clientProSeats = data.seats;
+    const client = _clients.find(c => c.id === id);
+    if (client && data.clientPro) client.clientPro = data.clientPro;
+    if (data.reason === 'seat_limit') alert(window.ClientProSeats ? window.ClientProSeats.fullText(_clientProSeats) : 'All Client Pro seats are in use.');
+  } catch (err) {
+    alert(err.message || 'Connection error — try again.');
+  }
+  renderSeatMeter();
+  renderClientList();
+  const client = _clients.find(c => c.id === id);
+  if (client && _selectedClientId === id) renderOverview(client);
+}
+
+// Coach Business waitlist (unlimited seats and AI).
+async function joinBusinessWaitlist(btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const res = await coachFetch(SERVER_URL + '/api/coach/business-waitlist', {
+      method: 'POST', headers: { ...authHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify({ source: 'client_pro_seats' }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(data?.error?.message || 'Could not join the waitlist.');
+    if (btn) btn.outerHTML = '<span class="cp-waitlist-done">You’re on the waitlist.</span>';
+  } catch (err) {
+    if (btn) btn.disabled = false;
+    alert(err.message || 'Connection error — try again.');
+  }
 }
 
 // Whole days between an ISO date (YYYY-MM-DD) and today; null if missing.
@@ -890,7 +952,8 @@ function renderOverview(c) {
       + '</div>'
     : '';
 
-  el.innerHTML = reviewBar
+  const seatCard = window.ClientProSeats ? window.ClientProSeats.toggleHtml(c, _clientProSeats) : '';
+  el.innerHTML = seatCard + reviewBar
     + '<div class="ca-tiles">'
     + bigTile({ label: 'Bodyweight', value: c.currentBodyweight ?? '—', unit: c.currentBodyweight != null ? 'kg' : '', icon: 'scale',
       sub: rate != null ? signed(rate, 2) + '% per week' : 'No rate yet' })
