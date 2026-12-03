@@ -67,9 +67,35 @@ FOUNDING = {
 }
 
 
+def pem(raw):
+    """The .p8 key as PEM, whatever shape the environment gives it: literal
+    \\n escapes, one line with no breaks, or the body alone. Never printed."""
+    k = raw.strip().strip('"').strip("'").replace('\\n', '\n').replace('\r', '')
+    body = k
+    for marker in ('-----BEGIN PRIVATE KEY-----', '-----END PRIVATE KEY-----'):
+        body = body.replace(marker, '')
+    body = ''.join(body.split())
+    lines = [body[i:i + 64] for i in range(0, len(body), 64)]
+    return '-----BEGIN PRIVATE KEY-----\n' + '\n'.join(lines) + '\n-----END PRIVATE KEY-----\n'
+
+
+def describe_key(raw):
+    """Shape of the key, for a failure message (no key material)."""
+    return (f'{len(raw)} chars, {raw.count(chr(10))} newlines, literal \\n: {raw.count(chr(92) + "n")}, '
+            f'BEGIN marker: {"BEGIN" in raw}, EC marker: {"EC PRIVATE" in raw}')
+
+
 def token():
-    key = os.environ['APP_STORE_CONNECT_PRIVATE_KEY']
+    raw = os.environ['APP_STORE_CONNECT_PRIVATE_KEY']
+    if os.path.isfile(raw.strip()):
+        raw = open(raw.strip()).read()
+    key = raw if 'EC PRIVATE KEY' in raw else pem(raw)
     now = int(time.time())
+    try:
+        from cryptography.hazmat.primitives.serialization import load_pem_private_key
+        load_pem_private_key(key.encode(), password=None)
+    except Exception as e:
+        raise SystemExit(f'Could not read the App Store Connect private key ({describe_key(raw)}): {type(e).__name__}')
     return jwt.encode(
         {'iss': os.environ['APP_STORE_CONNECT_ISSUER_ID'], 'iat': now, 'exp': now + 1000, 'aud': 'appstoreconnect-v1'},
         key, algorithm='ES256', headers={'kid': os.environ['APP_STORE_CONNECT_KEY_IDENTIFIER'], 'typ': 'JWT'},
