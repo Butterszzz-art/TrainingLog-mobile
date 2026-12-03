@@ -315,3 +315,8 @@
 /* One-time quiet notices (coach AI 80%, coach allowance reached). */
 .ai-allowance-banner { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 32px); padding: 10px 14px; border-radius: 12px; background: rgba(20, 24, 22, 0.94); color: #e8efe9; font-size: 0.85rem; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); }
 .ai-allowance-banner button { background: none; border: 0; color: inherit; cursor: pointer; font-size: 1rem; }
+
+/* STORE-6: iOS pass/Lifetime rows and the Lifetime-over-subscription notice. */
+.upg-extra-note { margin-top: 4px; font-style: italic; }
+.lifetime-sub-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.lifetime-sub-actions .secondary { background: transparent; border: 1px solid var(--border-color); color: var(--primary-text, inherit); }

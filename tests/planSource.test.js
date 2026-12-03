@@ -15,10 +15,19 @@ describe('describePlanSource', () => {
     expect(d({ plan: 'pro', source: null, subStatus: 'active' })).toEqual({ status: 'Active subscription', isSubscription: true });
   });
 
-  test('passes show the end date', () => {
+  test('passes show the end date, with the year', () => {
     expect(d({ plan: 'pro', source: 'prep_pass', expiresAt: '2027-02-14T00:00:00Z' }))
-      .toEqual({ status: 'Pro via Prep Pass, until 14 Feb', isSubscription: false });
-    expect(d({ plan: 'pro', source: 'meet_pass', expiresAt: '2026-12-24T00:00:00Z' }).status).toBe('Pro via Meet Pass, until 24 Dec');
+      .toEqual({ status: 'Pro (Prep Pass) until 14 Feb 2027', isSubscription: false });
+    expect(d({ plan: 'pro', source: 'meet_pass', expiresAt: '2026-12-24T00:00:00Z' }).status).toBe('Pro (Meet Pass) until 24 Dec 2026');
+    // Stacked passes: the end of all pass time.
+    expect(d({ plan: 'pro', source: 'meet_pass', expiresAt: '2026-12-24T00:00:00Z', passUntil: '2027-02-18T00:00:00Z' }).status)
+      .toBe('Pro (Meet Pass) until 18 Feb 2027');
+  });
+
+  test('Founding Coach subscription', () => {
+    expect(d({ plan: 'coach', source: 'apple_sub', subStatus: 'active', founding: true }))
+      .toEqual({ status: 'Coach (Founding) (renews monthly)', isSubscription: true });
+    expect(d({ plan: 'coach', source: 'stripe_sub', subStatus: 'past_due', founding: true }).status).toBe('Payment issue');
   });
 
   test('trials count days left', () => {
@@ -27,7 +36,7 @@ describe('describePlanSource', () => {
   });
 
   test('lifetime, referral, coach client', () => {
-    expect(d({ plan: 'pro', source: 'founder_lifetime' }).status).toBe('Founder Lifetime');
+    expect(d({ plan: 'pro', source: 'founder_lifetime' }).status).toBe('Pro (Lifetime)');
     expect(d({ plan: 'pro', source: 'referral', expiresAt: '2026-11-05T00:00:00Z' }).status).toBe('Pro from referrals, until 5 Nov');
     expect(d({ plan: 'pro', source: 'coach_client' }).status).toBe('Pro, included by your coach');
   });
@@ -42,6 +51,6 @@ describe('describePlanSource', () => {
   });
 
   test('a bad date is ignored rather than shown as "Invalid Date"', () => {
-    expect(d({ plan: 'pro', source: 'prep_pass', expiresAt: 'nope' }).status).toBe('Pro via Prep Pass');
+    expect(d({ plan: 'pro', source: 'prep_pass', expiresAt: 'nope' }).status).toBe('Pro (Prep Pass)');
   });
 });

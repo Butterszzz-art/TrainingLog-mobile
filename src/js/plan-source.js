@@ -1,15 +1,17 @@
 // Plain-words description of where a user's plan comes from, for the
-// Subscription panel: "Pro via Prep Pass, until 14 Feb", "Pro trial, 9 days
-// left", "Founder Lifetime". Source values come from GET /api/user/plan
+// Subscription panel: "Pro (Meet Pass) until 12 Feb 2027", "Pro (Lifetime)",
+// "Coach (Founding) (renews monthly)", "Pro trial, 9 days left". Source values come from GET /api/user/plan
 // (planSource / planExpiresAt) — see src/entitlements.js in the backend.
 (function (root) {
   'use strict';
 
   var SUBSCRIPTION_SOURCES = { stripe_sub: true, apple_sub: true };
 
-  function formatDay(date, locale) {
+  function formatDay(date, locale, withYear) {
     try {
-      return date.toLocaleDateString(locale || undefined, { day: 'numeric', month: 'short' });
+      var o = { day: 'numeric', month: 'short' };
+      if (withYear) o.year = 'numeric';
+      return date.toLocaleDateString(locale || undefined, o);
     } catch (e) {
       return date.toISOString().slice(0, 10);
     }
@@ -19,7 +21,10 @@
     return Math.max(0, Math.ceil((expires.getTime() - now.getTime()) / 86400000));
   }
 
-  // opts: { plan, source, expiresAt (ISO|null), subStatus, coachName?, coachUsername?, now?, locale? }
+  // opts: { plan, source, expiresAt (ISO|null), subStatus, founding?,
+  //         billing?, passUntil?, coachName?, coachUsername?, now?, locale? }
+  // founding: the subscription is Founding Coach. passUntil: the end of all
+  // the user's pass time (stacked passes included), shown for passes.
   // Returns { status: string, isSubscription: boolean }.
   function describePlanSource(opts) {
     var o = opts || {};
@@ -36,15 +41,21 @@
     }
     if (!source || SUBSCRIPTION_SOURCES[source]) {
       var s = o.subStatus || 'none';
+      if (o.founding && plan === 'coach' && s === 'active') {
+        return { status: 'Coach (Founding) (renews ' + (o.billing === 'annual' ? 'yearly' : 'monthly') + ')', isSubscription: true };
+      }
       var text = s === 'trialing' ? 'Free trial active'
         : s === 'past_due' ? 'Payment issue'
         : 'Active subscription';
       return { status: text, isSubscription: true };
     }
+    var passEnd = o.passUntil ? new Date(o.passUntil) : null;
+    if (!passEnd || isNaN(passEnd.getTime()) || (expires && passEnd < expires)) passEnd = expires;
+    var passUntil = passEnd ? ' until ' + formatDay(passEnd, o.locale, true) : '';
     switch (source) {
-      case 'prep_pass': return { status: name + ' via Prep Pass' + until, isSubscription: false };
-      case 'meet_pass': return { status: name + ' via Meet Pass' + until, isSubscription: false };
-      case 'founder_lifetime': return { status: 'Founder Lifetime', isSubscription: false };
+      case 'prep_pass': return { status: name + ' (Prep Pass)' + passUntil, isSubscription: false };
+      case 'meet_pass': return { status: name + ' (Meet Pass)' + passUntil, isSubscription: false };
+      case 'founder_lifetime': return { status: 'Pro (Lifetime)', isSubscription: false };
       case 'reverse_trial':
       case 'moment_trial': {
         if (!expires) return { status: name + ' trial', isSubscription: false };

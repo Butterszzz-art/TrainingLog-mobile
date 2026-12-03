@@ -59,7 +59,7 @@ describe('App Store prices', () => {
     const { pay, nativeCalls } = setup();
     await pay.loadAppleProducts();
     expect(nativeCalls[0]).toMatchObject({ plugin: 'NativePurchases', method: 'getProducts', options: { productType: 'subs' } });
-    expect(nativeCalls[0].options.productIdentifiers).toHaveLength(5);
+    expect(nativeCalls[0].options.productIdentifiers).toHaveLength(6);
     expect(pay.applePrice('pro', 'monthly')).toEqual({
       headline: '€9.99', per: '/month', note: '', billed: '€9.99 per month', trial: '7-day free trial',
     });
