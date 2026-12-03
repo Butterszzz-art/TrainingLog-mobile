@@ -1,6 +1,6 @@
 # App Store listing (v1.0)
 
-Copy these into App Store Connect. Limits are Apple's, in characters. Current lengths: subtitle 26, promotional text 119, keywords 95, description 2763.
+Copy these into App Store Connect. Limits are Apple's, in characters. Current lengths: subtitle 26, promotional text 119, keywords 95, description 2863.
 
 ## App Information
 | Field | Value |
@@ -55,10 +55,10 @@ COMMUNITY AND COACHING
 • Coaches: the Coach plan adds a dashboard to manage clients, programs and check-ins, with Pro included for up to 10 of your clients.
 
 FREE AND PRO
-Pocket Coach is free to use with 1 custom program and 4 weeks of history. Pro unlocks the AI coach, unlimited programs and full history, and AI food logging. Coach adds the coaching dashboard, Pro for up to 10 clients and 400 AI credits a month. Founder Lifetime is a one-time purchase that unlocks Pro for good, limited to 100.
+Pocket Coach is free to use with 1 custom program and 4 weeks of history. Pro unlocks the AI coach, unlimited programs and full history, and AI food logging. Coach adds the coaching dashboard, Pro for up to 10 clients and 400 AI credits a month. Meet Pass and Prep Pass give you Pro for 8 or 16 weeks for a single payment. Founder Lifetime is a one-time purchase that unlocks Pro for good, limited to 100.
 
 SUBSCRIPTIONS
-Pro and Coach are auto-renewable subscriptions, billed monthly or yearly. Founder Lifetime is a one-time purchase and does not renew. Payment is charged to your Apple ID at confirmation of purchase. A subscription renews automatically unless it is cancelled at least 24 hours before the end of the current period; your account is charged for renewal within 24 hours before the end of the period. You can manage and cancel subscriptions in your App Store account settings after purchase. Any unused part of a free trial is forfeited when you buy a subscription.
+Pro and Coach are auto-renewable subscriptions, billed monthly or yearly. Meet Pass, Prep Pass and Founder Lifetime are one-time purchases and do not renew. Payment is charged to your Apple ID at confirmation of purchase. A subscription renews automatically unless it is cancelled at least 24 hours before the end of the current period; your account is charged for renewal within 24 hours before the end of the period. You can manage and cancel subscriptions in your App Store account settings after purchase. Any unused part of a free trial is forfeited when you buy a subscription.
 
 Terms of Use: https://pocketcoachcoms.org/terms.html
 Privacy Policy: https://pocketcoachcoms.org/privacy.html
@@ -78,7 +78,7 @@ Pocket Coach is a training log and education tool, not medical advice.
 ## Screenshots (`docs/store/`)
 - **iPhone** ("iPhone with Dynamic Island", 1206 × 2622): `docs/store/iphone-6.3/01…06.png`, in that order. This is the size App Store Connect asks for now; Apple scales it for other iPhones. `docs/store/iphone/` has the same set at 1290 × 2796, in case the 6.9" slot comes back.
 - **iPad 13"** (2064 × 2752): `docs/store/ipad/01…06.png`.
-- **Review screenshots** (1290 × 2796): `docs/store/review/paywall-monthly.png` for both monthly products, `paywall-annual.png` for both annual products and the off-season product, `paywall-lifetime.png` for Founder Lifetime.
+- **Review screenshots** (1290 × 2796): `docs/store/review/paywall-monthly.png` for both monthly products, `paywall-annual.png` for both annual products and the off-season product, `paywall-founding-coach.png` for Founding Coach, `paywall-passes.png` for Meet Pass and Prep Pass, `paywall-lifetime.png` for Founder Lifetime.
 
 The data is a seeded demo user ("Sam", 8 weeks of Upper/Lower). The coach answer in `02-coach` is a scripted example of the coach's real format (tools it checked, answer, chart), not a live model reply. To re-shoot after UI changes, the capture scripts set the clock, seed the history through the app's own importer and food log, and frame each shot at App Store size.
 

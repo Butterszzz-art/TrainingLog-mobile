@@ -5241,6 +5241,12 @@ function planOffer(key, billing) {
 function planCtaLabel(key, billing) {
   var name = (UPGRADE_PLANS[key] || UPGRADE_PLANS.pro).name;
   var offer = planOffer(key, billing);
+  // The Apple ID can get a trial, but this product may have none (Founding
+  // Coach): the price decides, so the button never promises a missing trial.
+  if (offer.trial) {
+    var price = planPrice(key, billing);
+    if (price && !price.trial) offer = Object.assign({}, offer, { trial: false });
+  }
   return window.PlanOffer ? window.PlanOffer.ctaLabel(offer, name) : (offer.trial ? 'Start Free Trial' : 'Subscribe');
 }
 

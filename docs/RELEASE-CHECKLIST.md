@@ -2,7 +2,7 @@
 
 **Scope (locked):**
 - iOS v1 sells the four App Store subscriptions only.
-- Prep Pass, Meet Pass, Founder Lifetime and Founding Coach are web-only (Stripe) until v1.1. To turn them on for iOS, add them to `IOS_OFFERS` in `src/js/payments-config.js`; they also need App Store products.
+- Prep Pass, Meet Pass, Founder Lifetime and Founding Coach are sold on iOS too (STORE-6). Each shows only when its App Store product loads and `/api/payments/config` lists it as available.
 
 **Backend:**
 - The backend is the Firebase function `api` (project `pocketcoach-280c4`), not Render.
@@ -27,9 +27,9 @@ Base URL: `https://us-central1-pocketcoach-280c4.cloudfunctions.net/api`
   - [ ] Give each product a display name, a description and a review screenshot of the paywall.
   - [ ] PAY2-10 off-season offer: `com.pocketcoach.app.pro.annual.offseason` in the same group, **same level as Pro annual**, standard price €79 (closest price point), introductory offer **Pay Up Front, 1 year, €59** (closest price point), plus a review screenshot. No free trial on this one. If it's missing, the app quietly sells the normal Pro annual.
 - [ ] STORE-6 (optional: if missing, the app hides these offers and sells only the subscriptions above):
-  - [ ] In the "Pocket Coach" group: `com.pocketcoach.app.coach.founding.monthly` (Founding Coach), same level as Coach monthly, at the founding price.
-  - [ ] In-App Purchases → **Non-Renewing Subscription** `com.pocketcoach.app.pass.meet` (Meet Pass) and `com.pocketcoach.app.pass.prep` (Prep Pass).
-  - [ ] In-App Purchases → **Non-Consumable** `com.pocketcoach.app.lifetime` (Founder Lifetime), €199.99 price point.
+  - [ ] In the "Pocket Coach" group: `com.pocketcoach.app.coach.founding.monthly` (Founding Coach), same level as Coach monthly, €16, no free trial.
+  - [ ] Subscriptions → **Non-Renewing Subscription** `com.pocketcoach.app.pass.meet` (Meet Pass, €19) and `com.pocketcoach.app.pass.prep` (Prep Pass, €39). They live under Subscriptions → Non-Renewing Subscriptions, not in the In-App Purchases list.
+  - [ ] In-App Purchases → **Non-Consumable** `com.pocketcoach.app.lifetime` (Founder Lifetime), €199 price point, matching the web price.
   - [ ] A display name, description and review screenshot for each, and submit them with the app version.
 - [ ] Users and Access → Integrations → **In-App Purchase** key: download the `.p8` and note the Key ID and Issuer ID.
 - [ ] App Information: note the numeric **Apple ID**.
