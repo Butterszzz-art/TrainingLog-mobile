@@ -26,7 +26,7 @@ WHERE TO FIND THINGS
 - Terms of Use and Privacy Policy: All → Settings → Account → Privacy, and on the paywall.
 
 PAYMENTS
-Subscriptions are offered via In-App Purchase only. No external payment links exist in the iOS app. The iOS app sells four auto-renewable subscriptions in one group: Pro and Coach, each monthly or annual.
+Subscriptions are offered via In-App Purchase only. No external payment links exist in the iOS app. The iOS app sells four auto-renewable subscriptions in one group: Pro and Coach, each monthly or annual. A fifth, Pro annual off-season (com.pocketcoach.app.pro.annual.offseason), is offered from a Home card only to eligible users; its introductory offer makes the first year cheaper, then it renews at the Pro annual price. Founder Lifetime (com.pocketcoach.app.lifetime) is a one-time non-consumable that unlocks Pro permanently, limited to 100; it is hidden while the user has an active subscription or once sold out.
 
 PERMISSIONS
 - Camera: scanning food barcodes, posing check-in photos, profile photos and workout story photos.
