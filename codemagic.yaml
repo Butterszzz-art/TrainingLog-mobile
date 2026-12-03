@@ -405,3 +405,27 @@ workflows:
         notify:
           success: true
           failure: true
+
+  # ─────────────────────────────────────────────────────────────────
+  # App Store Connect – create the STORE-6 products (run by hand)
+  # scripts/asc-create-products.py: Meet Pass, Prep Pass, Founder Lifetime,
+  # Founding Coach. DRY_RUN=1 (default) only reads and prints the plan;
+  # start the build with DRY_RUN=0 to create what's missing. Existing
+  # products are never changed.
+  # ─────────────────────────────────────────────────────────────────
+  asc-products:
+    name: App Store Connect – create STORE-6 products
+    max_build_duration: 20
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: Pocket Coach ASC key
+    environment:
+      vars:
+        BUNDLE_ID: org.pocketcoachcoms.app
+        BASE_TERRITORY: NLD
+        DRY_RUN: "1"
+    scripts:
+      - name: Create products
+        script: |
+          python3 -m pip install --quiet --user PyJWT cryptography
+          python3 scripts/asc-create-products.py
