@@ -289,12 +289,18 @@
     return { index, weight: Number(weight), reps: last.reps, unit: cmp.unit, last, top };
   }
 
+  // Going up in weight usually costs a rep: 105 × 5 after 102.5 × 6 is
+  // progress even though its e1RM comes out a hair lower (122.5 vs 123).
+  // A heavier set only counts as a step back once its e1RM falls more than
+  // this far below last time's (e.g. 105 × 3 after 102.5 × 6).
+  const HEAVIER_E1RM_TOLERANCE = 0.025;
+
   /** ↑ / = / ↓ of today's set against the same set last time. */
   function compareSet(a, b) {
     if (!a || !b) return null;
     if (a.weight === b.weight) return a.reps > b.reps ? 'up' : a.reps === b.reps ? 'same' : 'down';
     const ea = _e1rm(a.weight, a.reps), eb = _e1rm(b.weight, b.reps);
-    if (a.weight > b.weight) return a.reps >= b.reps || ea > eb ? 'up' : 'down';
+    if (a.weight > b.weight) return a.reps >= b.reps || ea >= eb * (1 - HEAVIER_E1RM_TOLERANCE) ? 'up' : 'down';
     return 'down';
   }
 
@@ -767,6 +773,7 @@
   window.renderLastSessionCard   = renderLastSessionCard;
   window.getLastSessionComparison = getLastSessionComparison;
   window.getBackoffTarget        = getBackoffTarget;
+  window.compareLastSessionSet   = compareSet;
   // A set ticked in a loaded session (set-complete.js) doesn't go through
   // quick log: refresh the card's Today column from the event too.
   document.addEventListener('tl:set-logged', () => setTimeout(() => { try { renderLastSessionCard(); } catch { /* optional */ } }, 0));
