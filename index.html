@@ -10381,6 +10381,14 @@ function handleExerciseBlur() {
   const name = exerciseInput ? exerciseInput.value.trim() : '';
   if (!name) return;
 
+  // Quick log (the weight/reps steppers): one set at a time, the same way a
+  // loaded program day runs — the "Last time" card lists every set with the
+  // next one highlighted, and the stepper starts at last time's top set
+  // (initQuickLog / _presetFromLastTime in session-queue.js). Expanding
+  // last time's sets into one row each here used to flip the form into the
+  // multi-row table whenever the exercise had a top set + back-offs.
+  if (document.getElementById('quickLogPanel')) return;
+
   const suggestion = getLastTimeSetsForExercise(name);
 
   if (!suggestion.sets.length) return;
