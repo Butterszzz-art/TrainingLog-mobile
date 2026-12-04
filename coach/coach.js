@@ -127,10 +127,11 @@ async function doCoachLogin() {
   }
 }
 
-// Resolves the typed username to an email via the backend (login here is by
-// username, but Firebase's password-reset flow is email-based), then asks
-// Google's Identity Toolkit directly to send the reset link — no dedicated
-// backend route needed for that second step, it's the same public REST call
+// Asks the backend to send the branded reset email (POST
+// /auth/email/password-reset, see traininglog-backend src/authEmail.js). If
+// the backend can't send (older deploy, or email not configured) it falls back
+// to the old path: resolve the username to an email, then ask Google's
+// Identity Toolkit for Firebase's own reset email — the same public REST call
 // the Firebase client SDK's sendPasswordResetEmail() makes under the hood.
 async function doForgotPassword() {
   const username = document.getElementById('loginUsername').value.trim();
@@ -148,6 +149,26 @@ async function doForgotPassword() {
   errorEl.textContent = 'Sending reset link…';
 
   try {
+    const branded = await fetch(SERVER_URL + '/auth/email/password-reset', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ usernameOrEmail: username }),
+    }).catch(() => null);
+    const brandedData = branded ? await branded.json().catch(() => ({})) : {};
+    if (branded?.ok) {
+      errorEl.className = 'login-error success';
+      errorEl.textContent = 'Reset link sent to ' + (brandedData.email || 'your email') + ' — check your inbox.';
+      return;
+    }
+    // 503: email not configured, 502: send failed, 404 without a JSON error:
+    // route not deployed. Anything else (unknown username, rate limit) is final.
+    const fallBack = !branded || branded.status === 503 || branded.status === 502 || (branded.status === 404 && !brandedData.error);
+    if (!fallBack) {
+      errorEl.className = 'login-error';
+      errorEl.textContent = brandedData.error?.message || 'Could not send reset email.';
+      return;
+    }
+
     const resolveRes = await fetch(SERVER_URL + '/auth/email-for-username', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

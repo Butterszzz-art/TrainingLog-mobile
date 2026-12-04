@@ -200,13 +200,13 @@
       throw new Error(friendlyAuthError(err));
     }
 
+    const idToken = await cred.user.getIdToken();
     try {
-      await cred.user.sendEmailVerification();
+      await sendVerificationEmail(cred.user, idToken);
     } catch (err) {
-      console.warn('[Firebase] sendEmailVerification failed (resend available):', err.message);
+      console.warn('[Firebase] verification email failed (resend available):', err.message);
     }
 
-    const idToken = await cred.user.getIdToken();
     const complete = await postJson('/auth/signup-complete', { username, referredBy, consents }, idToken);
     if (!complete.ok) {
       const code = complete.data?.error?.code;
@@ -281,11 +281,43 @@
     };
   }
 
-  // Sends a password-reset email. Same username→email resolution as login()
-  // since Firebase's reset flow is email-based but this app logs in by username.
+  // Branded account emails come from our backend (POST /auth/email/*, sent
+  // via Resend from pocketcoachcoms.org) because Firebase's own templates
+  // can't be edited on this project. Returns the backend's answer, or null
+  // when it can't send (not configured, or unreachable) so the caller falls
+  // back to Firebase's built-in email.
+  async function brandedEmail(path, body, token) {
+    try {
+      const res = await postJson(`/auth/email/${path}`, body, token);
+      if (res.status === 503 || res.status === 404 && !res.data?.error) return null;
+      return res;
+    } catch (err) {
+      console.warn('[auth-email] backend unreachable, using Firebase email:', err.message);
+      return null;
+    }
+  }
+
+  async function sendVerificationEmail(user, idToken) {
+    const res = await brandedEmail('verification', {}, idToken || await user.getIdToken());
+    if (res?.ok) return;
+    if (res && res.status !== 502) {
+      throw new Error(res.data?.error?.message || 'Could not send the verification email.');
+    }
+    await user.sendEmailVerification();
+  }
+
+  // Sends a password-reset email. Login is by username but Firebase's reset is
+  // email-based; the backend resolves either one.
   async function resetPassword(usernameOrEmail) {
     if (!available()) throw new Error('Firebase is not configured.');
 
+    const branded = await brandedEmail('password-reset', { usernameOrEmail });
+    if (branded?.ok) return { email: branded.data.email || usernameOrEmail };
+    if (branded && branded.status !== 502) {
+      throw new Error(branded.data?.error?.message || 'Could not send reset link.');
+    }
+
+    // Fallback: Firebase's own (unbranded) reset email.
     let email = usernameOrEmail;
     if (!usernameOrEmail.includes('@')) {
       const resolved = await postJson('/auth/email-for-username', { username: usernameOrEmail });
@@ -309,7 +341,7 @@
   async function resendVerification() {
     const user = firebase.auth().currentUser;
     if (!user) throw new Error('Not signed in.');
-    await user.sendEmailVerification();
+    await sendVerificationEmail(user);
   }
 
   // After the user clicks the email link: reload the account, mint a fresh
