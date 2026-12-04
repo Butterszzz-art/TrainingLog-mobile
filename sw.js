@@ -126,6 +126,7 @@ const APP_SHELL = [
   '/src/js/checkin-detail-form.js',
   '/src/js/coach-photos.js',
   '/src/js/settings.js',
+  '/src/js/email-prefs.js',
   '/src/js/local-account-data.js',
   '/src/js/mobility.js',
   '/src/js/coach-data.js',
