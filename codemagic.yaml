@@ -94,6 +94,16 @@ definitions:
         # AppDelegate hooks they need.
         # The App ID must have the same capabilities ticked.
         ruby scripts/ios/add-capabilities.rb
+        # Apps built with the iOS 27 SDK (Xcode 27+) are killed at launch
+        # unless they adopt the UIScene lifecycle. Capacitor >= 8.5 generates
+        # SceneDelegate.swift and the scene manifest; fail here rather than
+        # ship a build that crashes on open.
+        if ! /usr/libexec/PlistBuddy -c "Print :UIApplicationSceneManifest" "$PLIST" >/dev/null 2>&1 \
+           || [ ! -f ios/App/App/SceneDelegate.swift ]; then
+          echo "ERROR: iOS project has no UIScene lifecycle (SceneDelegate/UIApplicationSceneManifest)."
+          echo "Upgrade @capacitor/cli and @capacitor/ios to 8.5 or later."
+          exit 1
+        fi
 
     - &ios_icons
       name: Generate app icon and splash
