@@ -231,6 +231,10 @@
           <input type="checkbox" id="signupHealthConsent" />
           <span>I agree that Pocket Coach can store the health and fitness data I log (workouts, bodyweight, nutrition, sleep, injuries) to run the app. I can withdraw this by deleting my account. <a href="privacy.html">Privacy Policy</a></span>
         </label>
+        <label class="login-remember login-consent">
+          <input type="checkbox" id="signupMarketingConsent" />
+          <span>Optional: email me a weekly recap, a monthly summary and the odd reminder. You can switch these off any time in Settings.</span>
+        </label>
       </div>
       <label class="login-remember" id="rememberMeRow">
         <input type="checkbox" id="rememberMe" checked />
@@ -302,6 +306,10 @@
         <label class="login-remember login-consent">
           <input type="checkbox" id="appleHealthConsent" />
           <span>I agree that Pocket Coach can store the health and fitness data I log (workouts, bodyweight, nutrition, sleep, injuries) to run the app. I can withdraw this by deleting my account. <a href="privacy.html">Privacy Policy</a></span>
+        </label>
+        <label class="login-remember login-consent">
+          <input type="checkbox" id="appleMarketingConsent" />
+          <span>Optional: email me a weekly recap, a monthly summary and the odd reminder. You can switch these off any time in Settings.</span>
         </label>
       </div>
     </div>
@@ -4528,6 +4536,7 @@
 <script type="module" src="progressUtils.js"></script>
 <script src="src/js/local-account-data.js"></script>
 <script src="src/js/settings.js"></script>
+<script src="src/js/email-prefs.js"></script>
 <script src="src/js/coach-code.js"></script>
 <script src="src/js/plan-source.js"></script>
 <script src="src/js/ai-usage.js"></script>
@@ -6478,10 +6487,13 @@ async function startSignup() {
     setLoading(btn, false);
     return;
   }
-  // Both consents are required and re-checked by /auth/signup-complete.
+  // Age + health data are required and re-checked by /auth/signup-complete.
+  // marketingEmails is optional and unticked by default (opt-in, EU rules):
+  // weekly recap, monthly summary and reminder emails.
   const consents = {
     ageConfirmed: !!document.getElementById('signupAgeConfirm')?.checked,
-    healthData:   !!document.getElementById('signupHealthConsent')?.checked
+    healthData:   !!document.getElementById('signupHealthConsent')?.checked,
+    marketingEmails: !!document.getElementById('signupMarketingConsent')?.checked
   };
   if (!consents.ageConfirmed) {
     if (errorEl) errorEl.textContent = "You must be 16 or older to use Pocket Coach.";
@@ -6678,7 +6690,8 @@ async function finishAppleSignup() {
   const username = (document.getElementById('appleUsername')?.value || '').trim();
   const consents = {
     ageConfirmed: !!document.getElementById('appleAgeConfirm')?.checked,
-    healthData: !!document.getElementById('appleHealthConsent')?.checked
+    healthData: !!document.getElementById('appleHealthConsent')?.checked,
+    marketingEmails: !!document.getElementById('appleMarketingConsent')?.checked
   };
   if (username.length < 2 || username.length > 64) {
     if (errorEl) errorEl.textContent = 'Username must be between 2 and 64 characters.';

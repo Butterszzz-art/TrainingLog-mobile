@@ -1185,6 +1185,7 @@ function openSettingsPage(key) {
     window.renderChallenges?.();
   } else if (key === 'reminders') {
     window.renderRemindersPanel?.();
+    window.renderEmailPrefs?.();
   } else if (key === 'account') {
     renderTimeZoneRow(container);
     window.renderSubscriptionPanel?.();

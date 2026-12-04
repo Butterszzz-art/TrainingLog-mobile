@@ -193,6 +193,22 @@
         <div class="st-block" id="remindersPanel" data-no-autosave></div>
       </div>
 
+      <div class="mx-kicker st-kicker">Emails</div>
+      <!-- src/js/email-prefs.js loads and saves these on the server
+           (/api/email-preferences); the links in each email switch them off
+           too. Kept out of the settings autosave. -->
+      <div class="pod st-group" id="stEmailPrefs">
+        <label class="st-row" for="stEmailWeekly"><span class="st-label">Weekly recap<small>Mondays: last week's workouts, volume and PRs</small></span>
+          <input type="checkbox" class="st-switch" id="stEmailWeekly" data-email-pref="weeklyRecap" data-no-autosave disabled></label>
+        <label class="st-row" for="stEmailMonthly"><span class="st-label">Monthly summary<small>The 1st: your month vs the month before</small></span>
+          <input type="checkbox" class="st-switch" id="stEmailMonthly" data-email-pref="monthlySummary" data-no-autosave disabled></label>
+        <label class="st-row" for="stEmailReminders"><span class="st-label">Come-back reminders<small>At most once a month after 4 quiet weeks</small></span>
+          <input type="checkbox" class="st-switch" id="stEmailReminders" data-email-pref="reminders" data-no-autosave disabled></label>
+        <label class="st-row" for="stEmailCoach"><span class="st-label">New client emails<small>For coaches: when someone joins you</small></span>
+          <input type="checkbox" class="st-switch" id="stEmailCoach" data-email-pref="coachAlerts" data-no-autosave disabled></label>
+        <p class="st-note" id="stEmailPrefsNote" hidden></p>
+      </div>
+
       <div class="mx-kicker st-kicker">Take a break</div>
       <div class="pod st-group">
         <label class="st-row" for="stVacationMode"><span class="st-label">Vacation mode<small>Pauses your streak</small></span>
