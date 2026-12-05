@@ -536,3 +536,10 @@ td.post-training { color: var(--accent); }
   .app-header { padding: 0.75rem 1rem; }
   main#app { padding: 1rem; }
 }
+
+/* Branded intake (?c=<slug>, intake.js laadMerk). */
+.merk-laden .app-header__brand,
+.merk-laden #form-intro { visibility: hidden; }
+.app-header__logo { width: 2em; height: 2em; object-fit: contain; border-radius: var(--radius); }
+.merk-welkom { margin: 0 0 0.75rem; color: var(--text); font-size: 1.05rem; line-height: 1.5; white-space: pre-line; }
+.merk-powered { text-align: center; color: var(--text-dim); font-size: 0.8rem; margin: 2rem 0 1rem; }

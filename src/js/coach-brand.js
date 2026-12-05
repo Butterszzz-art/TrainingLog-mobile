@@ -163,6 +163,8 @@
   let current = null;
 
   function _user() {
+    // The coach dashboard keeps its signed-in user under another key.
+    if (typeof global.coachBrandUser === 'function') return global.coachBrandUser() || null;
     return global.currentUser || (typeof localStorage !== 'undefined' && localStorage.getItem('fitnessAppUser')) || null;
   }
   function _key(user) { return user ? KEY_PREFIX + user : null; }

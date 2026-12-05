@@ -21,6 +21,9 @@ let huidigeTaal = 'nl';
 let huidigeStatusSleutel = 'status.bezig';
 let laatsteBestandsnaam = '';
 let conceptTimer = null;
+// The coach's public brand when the page was opened with ?c=<slug> and that
+// slug is live (GET /api/brand/:slug); null for the normal intake.
+let merk = null;
 
 function toonView(naam) {
   document.querySelectorAll('.view').forEach((el) => el.classList.remove('active'));
@@ -76,12 +79,76 @@ function pasVertalingToe(taal) {
 
   herrenderApparatuur();
 
+  if (merk) pasMerkTekstToe(taal);
+
   // The generic loop above just reset the status line to its default
   // ("saving...") text — restore whatever it actually says right now.
   document.getElementById('verzend-status').textContent = vertaal(taal, huidigeStatusSleutel);
 
   document.getElementById('taal-keuze').value = taal;
   localStorage.setItem(TAAL_KEY, taal);
+}
+
+// ---------- Coach brand (intake/?c=<slug>) ----------
+
+const HEX = /^#[0-9a-f]{6}$/i;
+
+async function laadMerk() {
+  const slug = (new URLSearchParams(location.search).get('c') || '').trim().toLowerCase();
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length < 3 || slug.length > 40) return null;
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 5000);
+    const res = await fetch(`${SERVER_URL}/api/brand/${encodeURIComponent(slug)}`, { signal: ctrl.signal });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const b = data && data.brand;
+    if (!b || typeof b.displayName !== 'string' || !b.displayName.trim() || !HEX.test(b.accentColor || '')) return null;
+    return { ...b, slug };
+  } catch {
+    return null;
+  }
+}
+
+// "#e85d75" → a darker shade for --accent-dim.
+function donkerder(hex, factor = 0.62) {
+  const n = parseInt(hex.slice(1), 16);
+  const c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v * factor).toString(16).padStart(2, '0'));
+  return `#${c.join('')}`;
+}
+
+function initialen(naam) {
+  const woorden = naam.trim().split(/\s+/);
+  return ((woorden[0] || '?')[0] + (woorden[1] ? woorden[1][0] : '')).toUpperCase();
+}
+
+function pasMerkToe() {
+  const root = document.documentElement;
+  root.style.setProperty('--accent', merk.accentColor);
+  root.style.setProperty('--accent-dim', donkerder(merk.accentColor));
+  const mark = document.querySelector('.app-header__mark');
+  mark.textContent = initialen(merk.displayName);
+  if (merk.logoPath && /^\/api\/brand\/logo\//.test(merk.logoPath)) {
+    const img = document.createElement('img');
+    img.className = 'app-header__logo';
+    img.alt = '';
+    img.src = SERVER_URL + merk.logoPath;
+    img.addEventListener('load', () => { mark.replaceWith(img); }, { once: true });
+  }
+  const welkom = document.getElementById('merk-welkom');
+  welkom.textContent = merk.welcomeText || '';
+  welkom.hidden = !merk.welcomeText;
+  document.getElementById('merk-powered').hidden = false;
+  // No coach email here, so the mailto backup would go to the wrong person.
+  document.getElementById('btn-mail-backup').hidden = true;
+}
+
+function pasMerkTekstToe(taal) {
+  const coach = merk.displayName;
+  document.title = `${vertaal(taal, 'header.brand')} — ${coach}`;
+  document.getElementById('form-intro').textContent = vertaal(taal, 'merk.intro').replaceAll('{coach}', coach);
+  document.getElementById('bedankt-hint').textContent = vertaal(taal, 'merk.hint').replaceAll('{coach}', coach);
 }
 
 // Independent of the backend write entirely — a real client submission could
@@ -127,9 +194,15 @@ async function verstuur() {
           healthData: document.getElementById('f-toestemming-gezondheid').checked,
           version: CONSENT_VERSION,
         },
+        // Sends the lead to this coach (only when their brand is showing).
+        ...(merk ? { brand: merk.slug } : {}),
       }),
     });
     const data = await res.json();
+    if (merk && res.status === 404 && data?.error?.code === 'intake.brand_not_found') {
+      zetVerzendStatus('merk.verlopen', 'fout');
+      return;
+    }
     if (!res.ok || !data.success) throw new Error(data?.error?.message || 'Request failed');
     zetVerzendStatus('status.ok', 'ok');
   } catch {
@@ -139,6 +212,14 @@ async function verstuur() {
 
 document.addEventListener('DOMContentLoaded', () => {
   pasVertalingToe(bepaalStartTaal());
+  if (document.documentElement.classList.contains('merk-laden')) {
+    laadMerk().then((gevonden) => {
+      merk = gevonden;
+      if (merk) { pasMerkToe(); pasVertalingToe(huidigeTaal); }
+      // Unknown slug: the normal intake, as if there were no ?c=.
+      document.documentElement.classList.remove('merk-laden');
+    });
+  }
   initTagInputs();
 
   const opgeslagenConcept = localStorage.getItem(DRAFT_KEY);
