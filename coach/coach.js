@@ -80,6 +80,7 @@ async function checkAuth() {
     loadLeads();
     loadPrograms().then(renderWorkspace);
     loadWorkouts().catch(() => {});
+    loadNutritionPlans().catch(() => {});
   }
 }
 
@@ -119,6 +120,7 @@ async function doCoachLogin() {
     loadLeads();
     loadPrograms().then(renderWorkspace);
     loadWorkouts().catch(() => {});
+    loadNutritionPlans().catch(() => {});
   } catch (err) {
     errorEl.textContent = err?.message || 'Invalid credentials.';
   } finally {
@@ -654,6 +656,7 @@ function railNavGo(section) {
   if (section === 'automations') renderAutomationsPage();
   if (section === 'roadmaps') { renderRoadmapList(); if (_rmEdit) renderRoadmapEditor(); }
   if (section === 'foods') renderFoodsLibrary();
+  if (section === 'nutritionplans') renderNutritionPlansPage();
 }
 
 function toggleBulk(id) {
@@ -2323,13 +2326,14 @@ async function saveCoachProgram(id, program) {
 function renderNutrition(c) {
   const el = document.getElementById('dtab_nutrition');
   if (c.status === 'pending') {
-    el.innerHTML = '<div class="d-card"><p class="ws-empty-note">You can send macro targets once they accept.</p></div>';
+    el.innerHTML = nutritionPlanCard(c) + '<div class="d-card"><p class="ws-empty-note">You can send macro targets once they accept.</p></div>';
     return;
   }
   const m = c.macroTargets || {};
   const mode = _macroModeByClient[c.id] || (c.macroPlan ? 'days' : 'single');
   const note = c.macroPlan ? (c.macroPlan.note || '') : noteFromSummary(c.currentNutritionSummary);
-  el.innerHTML = '<div class="d-card"><div class="d-card-title">Macro targets</div>'
+  el.innerHTML = nutritionPlanCard(c) + '<div class="d-card"><div class="d-card-title">Macro targets</div>'
+    + (c.nutritionPlan ? '<p class="ws-empty-note">While the nutrition plan runs, their Macros tab follows the plan’s week, not these targets.</p>' : '')
     + '<div class="mt-mode" role="radiogroup" aria-label="How targets are set">'
     + '<button type="button" role="radio" aria-checked="' + (mode === 'single') + '" class="mt-mode-btn' + (mode === 'single' ? ' is-on' : '') + '" onclick="setMacroMode(\'single\')">Same every day</button>'
     + '<button type="button" role="radio" aria-checked="' + (mode === 'days') + '" class="mt-mode-btn' + (mode === 'days' ? ' is-on' : '') + '" onclick="setMacroMode(\'days\')">By day type</button>'

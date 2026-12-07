@@ -57,6 +57,11 @@
       if (!m || !m.key || !active.has(asn.coachUid)) return;
       out.push({ kind: 'meals', key: m.key, name: 'Your meal plan', version: 1, message: m.note || '', coach: asn.coachUsername || '', at: tsMs(m.sentAt) });
     });
+    (assignments || []).forEach(asn => {
+      const n = asn && asn.nutritionAnnouncement;
+      if (!n || !n.key || !active.has(asn.coachUid) || !asn.nutritionPlan) return;
+      out.push({ kind: 'nutrition', key: n.key, name: n.name || 'Your nutrition plan', version: 1, message: n.message || '', coach: asn.coachUsername || '', at: tsMs(n.at) });
+    });
     out.sort((x, y) => y.at - x.at);
     return out[0] || null;
   }
@@ -90,6 +95,25 @@
     const isPlan = a.kind === 'plan';
     const title = isPlan ? (a.version > 1 ? `Your plan, version ${a.version}` : a.name) : a.name;
     const from = a.coach ? `From ${esc(a.coach)}` : 'From your coach';
+    if (a.kind === 'nutrition') {
+      return `<div class="mx-sheet ca-sheet" role="dialog" aria-modal="true" aria-labelledby="caTitle">
+      <div class="mx-sheet-head">
+        <div><span class="mx-kicker">New from your coach · ${from}</span>
+          <h3 class="pod-title mx-h3" id="caTitle">${esc(a.name)}</h3></div>
+        <button type="button" class="mx-iconbtn mx-iconbtn--ghost ca-close" data-ca-act="close" aria-label="Close">✕</button>
+      </div>
+      ${a.message ? `<blockquote class="ca-note">“${esc(a.message)}”</blockquote>` : ''}
+      <p class="ca-lead">Your coach planned your nutrition week by week: what to eat each week, how much your weight should change, and what to look out for.</p>
+      <div class="ca-where-title mx-kicker">How it works</div>
+      <ul class="ca-where">
+        <li><b>Macros</b><span>Your calorie and macro targets change by themselves at the start of each week. On a “log your normal intake” week, just log what you eat.</span></li>
+        <li><b>Settings → Your Coach</b><span>This week’s goal and note, next week, and every week of the plan.</span></li>
+        <li><b>Weigh in</b><span>Weigh yourself most mornings: your coach judges the weekly average against the goal.</span></li>
+      </ul>
+      <div class="ca-actions"><button type="button" class="mx-cta" data-ca-act="food"><span>Open Macros</span><span class="mx-cta-icon">→</span></button>
+        <button type="button" class="ca-link" data-ca-act="close">Got it</button></div>
+    </div>`;
+    }
     if (a.kind === 'meals') {
       return `<div class="mx-sheet ca-sheet" role="dialog" aria-modal="true" aria-labelledby="caTitle">
       <div class="mx-sheet-head">
@@ -145,7 +169,7 @@
     return `<button type="button" class="ca-card" data-ca-act="open">
       <span class="ca-card-dot" aria-hidden="true"></span>
       <span class="ca-card-text"><span class="mx-kicker">New from your coach</span>
-      <b>${esc(a.kind === 'plan' ? (a.version > 1 ? `Plan updated (version ${a.version})` : a.name) : a.kind === 'meals' ? 'Your meal plan' : `New program: ${a.name}`)}</b></span>
+      <b>${esc(a.kind === 'plan' ? (a.version > 1 ? `Plan updated (version ${a.version})` : a.name) : a.kind === 'meals' ? 'Your meal plan' : a.kind === 'nutrition' ? `Nutrition plan: ${a.name}` : `New program: ${a.name}`)}</b></span>
       <span class="ca-card-go">See what’s new →</span></button>`;
   }
 

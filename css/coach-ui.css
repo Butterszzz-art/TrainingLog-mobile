@@ -534,3 +534,16 @@ a.yc-resource { text-decoration: none; color: inherit; }
 .yc-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 0.75rem; color: var(--text-secondary, rgba(244, 247, 245, 0.7)); }
 .yc-legend-item::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; background: var(--yc-seg); vertical-align: 0; }
 .yc-next-change { color: var(--text, #f4f7f5); }
+
+/* Your Coach: week-by-week nutrition plan (client-coaching.js nutritionPlanHtml) */
+.yc-np .mx-row-sub b { color: var(--text, inherit); }
+.yc-np-all { margin: 0 0 10px; font-size: 0.86rem; }
+.yc-np-all summary { cursor: pointer; color: var(--text-sec, inherit); padding: 4px 0; }
+.yc-np-scroll { overflow-x: auto; }
+.yc-np-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+.yc-np-table th { text-align: left; font-weight: 700; color: var(--text-muted, inherit); padding: 4px; }
+.yc-np-table td { padding: 4px; border-top: 1px solid var(--border, rgba(127,127,127,0.2)); white-space: nowrap; }
+.yc-np-table tr.is-now td { font-weight: 700; background: rgba(127, 127, 127, 0.1); }
+.yc-np-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+.yc-np-rules { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
+.yc-np-rules li span { display: block; color: var(--text-sec, inherit); }
