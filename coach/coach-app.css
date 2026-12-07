@@ -929,7 +929,7 @@ a.ci-msg-pin, a.bulk-action-btn { text-decoration: none; }
 .np-bar-ends { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-muted); margin: 3px 0 4px; }
 .np-scroll { overflow-x: auto; }
 .np-table { min-width: 0; }
-.np-table--weeks { min-width: 1080px; }
+.np-table--weeks { min-width: 1240px; }
 .np-table--rules { min-width: 760px; }
 .np-table--weeks tbody tr td:first-child { box-shadow: inset 4px 0 0 var(--np-c, transparent); }
 .np-wk { font-weight: 700; white-space: nowrap; padding-left: 10px !important; }
@@ -949,3 +949,6 @@ a.ci-msg-pin, a.bulk-action-btn { text-decoration: none; }
 .np-assign { margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--border); }
 .np-assigned { margin: 0 0 8px; font-size: 0.9rem; }
 .np-stale { color: var(--highlight, #d39b3a); font-weight: 700; }
+.np-days { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
+.np-days .pb-meta { margin-right: 4px; }
+.np-days .pb-tab { height: 28px; min-width: 46px; font-size: 0.78rem; }

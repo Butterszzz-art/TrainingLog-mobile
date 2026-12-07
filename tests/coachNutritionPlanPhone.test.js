@@ -107,3 +107,47 @@ describe('Your Coach: nutrition plan card', () => {
     expect(nutritionPlanHtml({ nutritionPlan: evil }, { NP, today: '2027-01-26' })).not.toContain('<img');
   });
 });
+
+describe('training / rest split on the phone', () => {
+  const plan = NP.example();
+  plan.phases.find(ph => ph.id === 'ph_rec').restKcalLess = 400;
+  const split = NP.toSnapshot({ ...plan, id: 'np2' }, '2027-01-04');
+  const assignments = [{ coachUid: 'c1', coachUsername: 'arman', nutritionPlan: split, updatedAt: '2027-01-01T00:00:00Z' }];
+  const entry = coachMacroEntry({ assignments, plan: null, planLoaded: true, activeUids: active, current: null, PlanToday: T, NutritionPlan: NP, now: 1 });
+
+  const html = fs.readFileSync('index.html', 'utf8');
+  const start = html.indexOf('function getAssignedNutritionPlan(');
+  const end = html.indexOf('const COACH_MACRO_DAY_LABELS', start);
+  const settings = { dayType: 'training' };
+  const ctx = { getCoachNutritionPlanStore: () => ({ ana: entry }), getMacroCyclingSettings: () => settings, roundMacroNumber: v => Math.max(0, Math.round(Number(v) || 0)), Date };
+  vm.createContext(ctx);
+  vm.runInContext(html.slice(start, end), ctx);
+  vm.runInContext(html.slice(html.indexOf('function normalizePlanDayTargets('), html.indexOf('// A coach entry may carry `phases`')), ctx);
+
+  test('a split week carries the rest day and the weekday pattern', () => {
+    const a = ctx.getAssignedNutritionPlan('ana', '2027-01-20'); // week 3, a Wednesday
+    expect(a.days.rest.calories).toBe(a.days.training.calories - 400);
+    expect(a.schedule.wed).toBe('rest');
+  });
+
+  test('the Training day switch picks the target', () => {
+    // Pin "today" to week 3 (a split week).
+    vm.runInContext("const realGet = getAssignedNutritionPlan; getAssignedNutritionPlan = (u, d) => realGet(u, d || '2027-01-20');", ctx);
+    settings.dayType = 'training';
+    const train = vm.runInContext("getAssignedNutritionTargetsForCurrentDay('ana')", ctx);
+    settings.dayType = 'rest';
+    const rest = vm.runInContext("getAssignedNutritionTargetsForCurrentDay('ana')", ctx);
+    expect(train.calories - rest.calories).toBe(400);
+    expect(train.protein).toBe(rest.protein);
+    expect(train.carbs - rest.carbs).toBe(100);
+  });
+
+  test('Your Coach shows both days and the training days', () => {
+    const { nutritionPlanHtml } = require('../src/js/client-coaching.js');
+    const out = nutritionPlanHtml({ nutritionPlan: split }, { NP, today: '2027-01-20' });
+    expect(out).toContain('Training days 2271 kcal');
+    expect(out).toContain('rest days 1871 kcal');
+    expect(out).toContain('Training days: Mon, Tue, Thu, Fri.');
+    expect(out).toContain('kcal (train / rest)');
+  });
+});
