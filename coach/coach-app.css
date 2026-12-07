@@ -949,3 +949,17 @@ a.ci-msg-pin, a.bulk-action-btn { text-decoration: none; }
 .np-assign { margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--border); }
 .np-assigned { margin: 0 0 8px; font-size: 0.9rem; }
 .np-stale { color: var(--highlight, #d39b3a); font-weight: 700; }
+
+/* Client file → Overview: Program and Nutrition cards (client-overview-cards.js) */
+#ovNutritionHost > .d-card { margin: 0; }
+.ov-name { margin: 0 0 10px; }
+.ov-kvs { display: grid; gap: 6px; margin-bottom: 12px; }
+.ov-kv { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }
+.ov-kv > span { color: var(--text-sec); }
+.ov-kv > b { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; text-align: right; }
+.ov-kv > b small { color: var(--text-sec); font-weight: 500; }
+.ov-kv .ca-meter { width: 72px; }
+.ov-sub { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-sec); }
+.ov-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+.ov-actions { display: flex; gap: 8px; margin-top: 12px; }
+.ov-program .checkin-score-row { align-items: flex-start; }
