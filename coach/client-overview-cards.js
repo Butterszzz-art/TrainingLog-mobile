@@ -151,5 +151,33 @@
       + '<div class="ov-actions">' + linkBtn('Open nutrition', 'nutrition') + '</div></div>';
   }
 
-  window.ClientOverviewCards = { programCard, nutritionCard };
+  // One line each for program, nutrition, bodyweight and food log, saved with
+  // a check-in record so it shows what the plan was at the time.
+  function summary(c) {
+    const out = {};
+    const M = window.ProgramModel;
+    const current = (typeof _programs !== 'undefined' ? _programs : []).find(p => p.id === c.currentProgramId);
+    const p = current && M ? M.readProgram(current) : null;
+    if (p) out.program = (current.name || 'Program') + ' · week ' + clientProgramWeek(c, current) + ' of ' + M.stats(p).weekCount;
+    else if (c.activeProgramName || c.currentProgram) out.program = c.activeProgramName || c.currentProgram;
+
+    const pw = c.nutritionPlan ? planWeeks(c) : null;
+    if (pw && pw.now) {
+      const i = pw.snap.weeks.indexOf(pw.now) + 1;
+      out.nutrition = (pw.now.phase || 'Plan') + ' · week ' + i + ' of ' + pw.snap.weeks.length + ' · ' + targetsLine(pw.now);
+    } else if (c.macroTargets && c.macroTargets.calories) {
+      const m = c.macroTargets;
+      out.nutrition = m.calories + ' kcal · ' + m.protein + 'P / ' + m.carbs + 'C / ' + m.fat + 'F';
+    }
+    if (c.currentBodyweight != null) {
+      out.bodyweight = c.currentBodyweight + ' kg' + (c.weeklyWeightChangePercent != null ? ' · ' + (c.weeklyWeightChangePercent > 0 ? '+' : '') + c.weeklyWeightChangePercent.toFixed(2) + '%/wk' : '');
+    }
+    const cached = typeof _foodLogCache !== 'undefined' ? _foodLogCache[c.id] : null;
+    const s7 = cached && cached.nutrition && cached.nutrition.last7;
+    if (s7) out.food = s7.daysLogged + '/' + s7.days + ' days logged' + (s7.average && s7.average.kcal != null ? ' · avg ' + Math.round(s7.average.kcal) + ' kcal' : '')
+      + (s7.average && s7.average.protein != null ? ' · ' + Math.round(s7.average.protein) + 'g protein' : '');
+    return out;
+  }
+
+  window.ClientOverviewCards = { programCard, nutritionCard, summary };
 })();

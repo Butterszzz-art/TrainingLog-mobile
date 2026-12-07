@@ -963,3 +963,21 @@ a.ci-msg-pin, a.bulk-action-btn { text-decoration: none; }
 .ov-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
 .ov-actions { display: flex; gap: 8px; margin-top: 12px; }
 .ov-program .checkin-score-row { align-items: flex-start; }
+
+/* Client file → Overview: Check-in notes (checkin-records.js) */
+.cr-form { display: grid; gap: 10px; margin-bottom: 14px; }
+.cr-date { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-sec); }
+.cr-date .coach-input { width: auto; }
+.cr-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cr-send { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-sec); }
+.cr-msg { margin-left: auto; font-size: 12px; color: var(--text-sec); }
+.cr-msg.is-error { color: var(--danger, #d9604c); }
+.cr-history { display: grid; gap: 10px; }
+.cr-item { padding: 12px 0 2px; border-top: 1px solid rgba(132, 157, 144, 0.12); }
+.cr-item.is-editing { display: grid; gap: 8px; }
+.cr-item.is-editing .cr-edit-date { width: auto; justify-self: start; }
+.cr-item-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.cr-item-actions { display: inline-flex; gap: 12px; }
+.cr-text { margin: 0 0 8px; white-space: pre-wrap; line-height: 1.5; font-size: 14px; }
+.cr-context { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--text-sec); }
+.cr-context b { font-weight: 600; color: var(--text-primary, inherit); margin-right: 4px; }

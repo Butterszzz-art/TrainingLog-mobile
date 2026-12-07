@@ -998,6 +998,8 @@ function renderOverview(c) {
     + (window.ClientOverviewCards
       ? window.ClientOverviewCards.programCard(c) + '<div id="ovNutritionHost">' + window.ClientOverviewCards.nutritionCard(c) + '</div>'
       : '')
+    // Your private notes on this check-in (coach/checkin-records.js).
+    + (window.ClientCheckInRecords ? '<div id="ovRecordHost"></div>' : '')
     + '<div class="d-card d-card--wide">' + weightCard + '</div>'
     + '<div class="d-card">' + cardHead('Alerts', (c.alerts || []).length ? c.alerts.length : null)
     + ((c.alerts || []).length
@@ -1022,6 +1024,7 @@ function renderOverview(c) {
     + '<button class="bulk-action-btn bulk-action-btn--ghost" onclick="aiDraft()">' + ic('pencil') + ' Draft message</button>'
     + '</div><div id="aiResultBox" style="margin-top:10px;"></div></div>'
     + '</div>';
+  if (window.ClientCheckInRecords) window.ClientCheckInRecords.mount(document.getElementById('ovRecordHost'), c);
 }
 
 function scoreRows(ci, prev) {
