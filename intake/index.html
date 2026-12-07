@@ -5,7 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title data-i18n="meta.title">Trainingsintake — Arman Bahali</title>
 <link href="../vendor/fonts/fonts.css" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=1">
+<link rel="stylesheet" href="styles.css?v=2">
+<!-- A branded link (?c=<slug>) hides the default header and intro until the
+     coach's brand has loaded, so the page never flashes the wrong coach. -->
+<script>if (/[?&]c=/.test(location.search)) document.documentElement.classList.add('merk-laden');</script>
 </head>
 <body>
 
@@ -35,7 +38,8 @@
         <button type="submit" form="intake-form" class="btn btn--accent" data-i18n="form.submit">Versturen &rarr;</button>
       </div>
     </div>
-    <p class="hint" data-i18n="form.intro">Hoi, ik ben Arman Bahali — dit formulier komt rechtstreeks bij mij persoonlijk binnen,
+    <p class="merk-welkom" id="merk-welkom" hidden></p>
+    <p class="hint" id="form-intro" data-i18n="form.intro">Hoi, ik ben Arman Bahali — dit formulier komt rechtstreeks bij mij persoonlijk binnen,
       niet bij een team. Vul het zo volledig en eerlijk mogelijk in zodat ik je goed kan leren kennen voordat we beginnen.
       Na het versturen wordt je intake automatisch opgeslagen in mijn dashboard; je krijgt daarnaast ook een bestand als eigen back-up.</p>
 
@@ -271,7 +275,7 @@
       <h2><span data-i18n="bedankt.groet">Bedankt</span>, <span id="bedankt-naam"></span>!</h2>
       <p id="verzend-status" class="verzend-status" data-i18n="status.bezig">Bezig met opslaan...</p>
       <p><span data-i18n="bedankt.kopieVoor">Er is ook een kopie gedownload als</span> <code id="bedankt-bestandsnaam"></code> <span data-i18n="bedankt.kopieNa">— bewaar die zelf als back-up.</span></p>
-      <p class="hint" data-i18n="bedankt.hint">Lukt het opslaan onverhoopt niet? Stuur dat bestand dan even naar mij (Arman) via WhatsApp of
+      <p class="hint" id="bedankt-hint" data-i18n="bedankt.hint">Lukt het opslaan onverhoopt niet? Stuur dat bestand dan even naar mij (Arman) via WhatsApp of
         e-mail. Het bevat persoonlijke gegevens (o.a. gewicht en blessures) — stuur het daarom alleen rechtstreeks naar mij.</p>
       <div class="bedankt-acties">
         <a class="btn btn--accent" id="btn-mail-backup" href="#" data-i18n="btn.mailBackup">Mail dit bestand naar Arman</a>
@@ -280,6 +284,8 @@
       </div>
     </div>
   </section>
+
+  <p class="merk-powered" id="merk-powered" data-i18n="merk.powered" hidden>Powered by Pocket Coach</p>
 
 </main>
 

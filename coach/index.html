@@ -6,6 +6,10 @@
   <title>Pocket Coach — Coach Dashboard</title>
   <link href="../vendor/fonts/fonts.css" rel="stylesheet">
   <link rel="stylesheet" href="../css/tokens.css">
+  <!-- The coach's own brand colour (coach-brand.js, brand-settings.js), cached
+       under the dashboard's user. Inert unless the server offers branding. -->
+  <script>window.coachBrandUser = function () { try { return localStorage.getItem('coachUser'); } catch (e) { return null; } };</script>
+  <script src="../src/js/coach-brand.js"></script>
   <link rel="stylesheet" href="../css/design-system.css">
   <link rel="stylesheet" href="coach.css">
   <link rel="stylesheet" href="../css/profiles.css">
@@ -434,6 +438,12 @@
           </div>
         </div>
 
+        <!-- Settings › Branding (brand-settings.js). Only shown when the server
+             offers branding; otherwise Settings shows the Soon card below. -->
+        <div class="ws-panel" id="wsPanel-settings">
+          <div id="wsBrandSettings"></div>
+        </div>
+
         <!-- One shared page for every destination that isn't built yet. -->
         <div class="ws-panel" id="wsPanel-soon">
           <div class="pod ws-side-card ws-soon" id="wsSoonCard"></div>
@@ -524,6 +534,7 @@
   <script src="../src/js/food-core.js"></script>
   <script src="../src/js/checkin-detail.js"></script>
   <script src="coach.js"></script>
+  <script src="brand-settings.js"></script>
   <script src="walkthrough.js"></script>
   <script src="../src/js/coach-guide-core.js"></script>
   <script src="coach-guide-desktop.js"></script>

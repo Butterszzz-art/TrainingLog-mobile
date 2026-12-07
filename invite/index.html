@@ -9,20 +9,82 @@
     body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
       background: #050807; color: #f4f7f5; font-family: system-ui, sans-serif; text-align: center; padding: 24px; }
     a { color: #6fae8b; }
+    /* Branded invite (?c=<slug>): the coach's card instead of the instant redirect. */
+    [hidden] { display: none !important; }
+    .brand { max-width: 360px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+    .brand-mark { width: 72px; height: 72px; border-radius: 18px; object-fit: contain; display: flex; align-items: center;
+      justify-content: center; font-weight: 700; font-size: 24px; color: #050c08; background: var(--accent, #2f8a63); }
+    img.brand-mark { background: none; }
+    .brand h1 { margin: 0; font-size: 24px; }
+    .brand p { margin: 0; color: rgba(244, 247, 245, 0.75); line-height: 1.5; white-space: pre-line; }
+    .brand-go { display: inline-block; margin-top: 6px; padding: 13px 22px; border-radius: 14px; font-weight: 700;
+      text-decoration: none; color: #050c08; background: var(--accent, #2f8a63); }
+    .brand-powered { margin-top: 18px; font-size: 12px; color: rgba(244, 247, 245, 0.45); }
   </style>
   <!-- Invite links: https://pocketcoachcoms.org/invite/?ref=CODE
        With the iOS app installed these open the app (Universal Links,
        see /.well-known/apple-app-site-association). Otherwise this page
-       sends the visitor to the web app's sign-up with the code kept. -->
+       sends the visitor to the web app's sign-up with the code kept.
+       A coach's branded link (?c=<slug>) first shows the coach's name, logo
+       and welcome text (GET /api/brand/:slug); an unknown slug, or no answer
+       within 5 s, redirects exactly as before. -->
   <script>
     (function () {
-      var ref = new URLSearchParams(location.search).get('ref') || '';
+      var params = new URLSearchParams(location.search);
+      var ref = params.get('ref') || '';
       ref = /^[A-Za-z0-9_-]{1,40}$/.test(ref) ? ref : '';
-      location.replace('/' + (ref ? '#signup?ref=' + encodeURIComponent(ref) : '#signup'));
+      var target = '/' + (ref ? '#signup?ref=' + encodeURIComponent(ref) : '#signup');
+      var slug = (params.get('c') || '').trim().toLowerCase();
+      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length < 3 || slug.length > 40) {
+        location.replace(target);
+        return;
+      }
+      var API = 'https://us-central1-pocketcoach-280c4.cloudfunctions.net/api';
+      var settled = false;
+      function fallback() { if (!settled) { settled = true; location.replace(target); } }
+      setTimeout(fallback, 5000);
+      fetch(API + '/api/brand/' + encodeURIComponent(slug))
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (data) {
+          var b = data && data.brand;
+          if (settled) return;
+          if (!b || !b.displayName || !/^#[0-9a-f]{6}$/i.test(b.accentColor || '')) { fallback(); return; }
+          settled = true;
+          function show() {
+            document.documentElement.style.setProperty('--accent', b.accentColor);
+            document.title = 'Join ' + b.displayName;
+            document.getElementById('plain').hidden = true;
+            document.getElementById('brand').hidden = false;
+            document.getElementById('brandName').textContent = b.displayName;
+            document.getElementById('brandWelcome').textContent =
+              b.welcomeText || ('Your coaching with ' + b.displayName + ' runs in the Pocket Coach app.');
+            var mark = document.getElementById('brandMark');
+            var words = b.displayName.trim().split(/\s+/);
+            mark.textContent = ((words[0] || '?')[0] + (words[1] ? words[1][0] : '')).toUpperCase();
+            if (b.logoPath && /^\/api\/brand\/logo\//.test(b.logoPath)) {
+              var img = new Image();
+              img.className = 'brand-mark';
+              img.alt = '';
+              img.onload = function () { mark.replaceWith(img); };
+              img.src = API + b.logoPath;
+            }
+            document.getElementById('brandGo').href = target;
+          }
+          if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', show);
+          else show();
+        })
+        .catch(fallback);
     })();
   </script>
 </head>
 <body>
-  <p>Opening Pocket Coach… <a href="/#signup">Continue</a></p>
+  <p id="plain">Opening Pocket Coach… <a href="/#signup">Continue</a></p>
+  <div class="brand" id="brand" hidden>
+    <div class="brand-mark" id="brandMark" aria-hidden="true"></div>
+    <h1 id="brandName"></h1>
+    <p id="brandWelcome"></p>
+    <a class="brand-go" id="brandGo" href="/#signup">Get started</a>
+    <div class="brand-powered">Powered by Pocket Coach</div>
+  </div>
 </body>
 </html>
