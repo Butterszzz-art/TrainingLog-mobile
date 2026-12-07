@@ -141,8 +141,16 @@ function npPhaseRow(ph, i, count) {
     + '<td class="np-nowrap">' + sel('kcalMode', ph.kcalMode, [['log', 'Log only'], ['offset', 'Maintenance ±'], ['fixed', 'Fixed kcal']]) + ' ' + kcalValue + '</td>'
     + '<td><input class="pb-in pb-in--num" type="number" step="0.1" min="0" data-np-ph="proteinPerKg" value="' + npVal(ph.proteinPerKg) + '" aria-label="Protein g per kg"></td>'
     + '<td><input class="pb-in pb-in--num" type="number" step="0.1" min="0" data-np-ph="fatPerKg" value="' + npVal(ph.fatPerKg) + '" placeholder="' + npVal(_np.plan.settings.fatPerKg) + '" aria-label="Fat g per kg"></td>'
+    + '<td class="np-nowrap">' + (ph.kcalMode === 'log' ? '<span class="np-derived">—</span>'
+      : '<input class="pb-in pb-in--num" type="number" step="25" min="0" data-np-ph="restKcalLess" value="' + npVal(ph.restKcalLess || '') + '" placeholder="0" aria-label="Rest days kcal less"> <span class="np-derived">kcal less</span>') + '</td>'
     + '<td class="np-nowrap">' + sel('goalMode', ph.goalMode, [['measure', 'Measure trend'], ['stable', 'Stable'], ['range', 'Change'], ['text', 'Own text']]) + ' ' + goal + '</td>'
     + '<td><button type="button" class="pb-icon" data-np-act="del-phase" aria-label="Remove phase"' + (count <= 1 ? ' disabled' : '') + '>✕</button></td></tr>';
+}
+
+// "2279 / 1879" kcal and "245 / 145" carbs for a split week; one number otherwise.
+function npDayPair(r, key) {
+  if (!r.training) return '—';
+  return r.rest ? r.training[key] + ' / ' + r.rest[key] : String(r.training[key]);
 }
 
 function npWeekRow(w, r, i, count, start) {
@@ -154,9 +162,11 @@ function npWeekRow(w, r, i, count, start) {
     + '<td><select class="pb-in np-in--phase" data-np-wk="phaseId" aria-label="Phase week ' + (i + 1) + '">' + phases.map(ph => '<option value="' + escapeHtml(ph.id) + '"' + (ph.id === w.phaseId ? ' selected' : '') + '>' + escapeHtml(ph.name) + '</option>').join('') + '</select></td>'
     + '<td>' + override('bodyweightKg', r.bodyweightKg) + '</td>'
     + '<td>' + override('kcal', r.kcal, r.logOnly ? 'log' : null) + '</td>'
+    + '<td>' + override('restKcalLess', r.restKcalLess, r.logOnly ? '—' : null) + '</td>'
+    + '<td class="np-derived" data-np-out="days">' + npDayPair(r, 'kcal') + '</td>'
     + '<td>' + override('protein', r.protein) + '</td>'
     + '<td>' + override('fat', r.fat, r.logOnly ? '—' : null) + '</td>'
-    + '<td class="np-derived" data-np-out="carbs">' + (r.carbs == null ? '—' : r.carbs) + '</td>'
+    + '<td class="np-derived" data-np-out="carbs">' + npDayPair(r, 'carbs') + '</td>'
     + '<td class="np-derived np-goal" data-np-out="goal">' + escapeHtml(r.goal) + '</td>'
     + '<td><input class="pb-in np-in--block" list="npBlocks" data-np-wk="block" maxlength="60" value="' + escapeHtml(w.block) + '" placeholder="Program block" aria-label="Program block week ' + (i + 1) + '"></td>'
     + '<td><input class="pb-in pb-in--notes" data-np-wk="note" maxlength="300" value="' + escapeHtml(w.note) + '" placeholder="Note for this week" aria-label="Note week ' + (i + 1) + '"></td>'
@@ -224,14 +234,19 @@ function renderNutritionPlanEditor() {
     + '<label class="pb-meta pb-meta--grow">Plan notes (only you see these)<input class="pb-in" data-np="notes" maxlength="1000" value="' + escapeHtml(p.notes) + '" placeholder="e.g. Replace maintenance with the 2-week logged average at the end of week 2."></label>'
     + '</div>'
     + '<p class="ws-empty-note">Change body weight or maintenance here and every week follows. To change it from one week on, type a body weight in that week’s row.</p>'
+    + '<div class="np-days"><span class="pb-meta">Training days</span>'
+    + NPM().WEEKDAYS.map(d => '<button type="button" class="pb-tab' + (p.settings.trainingWeekdays.includes(d) ? ' is-active' : '') + '" data-np-act="day" data-day="' + d + '" aria-pressed="' + p.settings.trainingWeekdays.includes(d) + '">' + d.charAt(0).toUpperCase() + d.slice(1) + '</button>').join('')
+    + '<label class="np-check"><input type="checkbox" data-np="clientPicksDays"' + (p.settings.clientPicksDays ? ' checked' : '') + '> The client picks their own training days</label></div>'
+    + '<p class="ws-empty-note">Used when a phase or week gives rest days less: the week’s kcal is the daily average, training days get more and rest days less so the average holds (only carbs move). '
+    + (p.settings.clientPicksDays ? 'The client marks training days in their Macros tab; ' + NPM().trainingDayCount(p.settings) + ' a week is assumed for the averages.' : 'The client’s Macros tab follows these days.') + '</p>'
 
     + '<div class="ci-settings-label">Phases</div>'
-    + '<div class="np-scroll"><table class="pb-table np-table np-table--phases"><thead><tr><th></th><th>Phase</th><th>kcal</th><th>Protein g/kg</th><th>Fat g/kg</th><th>Weight-change goal</th><th></th></tr></thead><tbody>'
+    + '<div class="np-scroll"><table class="pb-table np-table np-table--phases"><thead><tr><th></th><th>Phase</th><th>kcal</th><th>Protein g/kg</th><th>Fat g/kg</th><th title="Rest days get this much less than training days; the weekly average stays the same">Rest days</th><th>Weight-change goal</th><th></th></tr></thead><tbody>'
     + p.phases.map((ph, i) => npPhaseRow(ph, i, p.phases.length)).join('') + '</tbody></table></div>'
     + '<button type="button" class="pb-link" data-np-act="add-phase"' + (p.phases.length >= NPM().MAX_PHASES ? ' disabled' : '') + '>+ Add phase</button>'
 
     + '<div class="ci-settings-label">Weeks</div>'
-    + '<div class="np-scroll"><table class="pb-table np-table np-table--weeks"><thead><tr><th>Wk</th><th>Phase</th><th>BW kg</th><th>kcal</th><th>Protein</th><th>Fat</th><th>Carbs</th><th>Weight goal</th><th>Program block</th><th>Note</th><th></th></tr></thead><tbody>'
+    + '<div class="np-scroll"><table class="pb-table np-table np-table--weeks"><thead><tr><th>Wk</th><th>Phase</th><th>BW kg</th><th title="Daily average over the week">kcal avg</th><th title="Rest days this much less than training days">Rest −</th><th>Train / rest kcal</th><th>Protein</th><th>Fat</th><th>Carbs</th><th>Weight goal</th><th>Program block</th><th>Note</th><th></th></tr></thead><tbody>'
     + p.weeks.map((w, i) => npWeekRow(w, rows[i], i, p.weeks.length, start)).join('') + '</tbody></table></div>'
     + '<datalist id="npBlocks">' + blocks.map(b => '<option value="' + escapeHtml(b) + '">').join('') + '</datalist>'
     + '<div class="np-addweeks"><span>Add</span><input class="pb-in pb-in--num" type="number" min="1" max="52" value="1" id="npAddCount" aria-label="Weeks to add"><span>week(s) of</span>'
@@ -264,9 +279,10 @@ function npRefreshComputed() {
     const r = rows[Number(tr.dataset.npWeek)];
     if (!r) return;
     tr.style.setProperty('--np-c', r.color);
-    tr.querySelector('[data-np-out="carbs"]').textContent = r.carbs == null ? '—' : r.carbs;
+    tr.querySelector('[data-np-out="carbs"]').textContent = npDayPair(r, 'carbs');
+    tr.querySelector('[data-np-out="days"]').textContent = npDayPair(r, 'kcal');
     tr.querySelector('[data-np-out="goal"]').textContent = r.goal;
-    const ph = { bodyweightKg: npVal(r.bodyweightKg), kcal: r.logOnly ? 'log' : npVal(r.kcal), protein: npVal(r.protein), fat: r.logOnly ? '—' : npVal(r.fat) };
+    const ph = { bodyweightKg: npVal(r.bodyweightKg), kcal: r.logOnly ? 'log' : npVal(r.kcal), protein: npVal(r.protein), fat: r.logOnly ? '—' : npVal(r.fat), restKcalLess: r.logOnly ? '—' : npVal(r.restKcalLess) };
     Object.keys(ph).forEach(k => { const i = tr.querySelector('[data-np-wk="' + k + '"]'); if (i) { i.placeholder = ph[k]; i.classList.toggle('is-override', i.value !== ''); } });
   });
   el.querySelectorAll('[data-np-ph="fatPerKg"]').forEach(i => { i.placeholder = npVal(_np.plan.settings.fatPerKg); });
@@ -306,8 +322,9 @@ function npCsv(plan) {
   const rows = NPM().computeWeeks(plan);
   const start = plan.clientUid ? plan.startDate : '';
   const q = v => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-  const lines = [['Week', 'Starts', 'Phase', 'Body weight (kg)', 'Kcal/day', 'Protein (g)', 'Carbs (g)', 'Fat (g)', 'Weight-change goal', 'Program block', 'Note']]
-    .concat(rows.map(r => [r.week, start ? NPM().addDays(start, (r.week - 1) * 7) : '', r.phase, r.bodyweightKg, r.logOnly ? 'Log normal intake' : r.kcal, r.protein, r.carbs, r.fat, r.goal, r.block, r.note]));
+  const lines = [['Week', 'Starts', 'Phase', 'Body weight (kg)', 'Kcal/day (average)', 'Training day kcal', 'Rest day kcal', 'Protein (g)', 'Carbs training (g)', 'Carbs rest (g)', 'Fat (g)', 'Weight-change goal', 'Program block', 'Note']]
+    .concat(rows.map(r => [r.week, start ? NPM().addDays(start, (r.week - 1) * 7) : '', r.phase, r.bodyweightKg, r.logOnly ? 'Log normal intake' : r.kcal,
+      r.training ? r.training.kcal : '', r.rest ? r.rest.kcal : '', r.protein, r.training ? r.training.carbs : '', r.rest ? r.rest.carbs : '', r.fat, r.goal, r.block, r.note]));
   if (plan.rules.length) lines.push([], ['When', 'Situation', 'Action']), plan.rules.forEach(r => lines.push([r.when, r.situation, r.action]));
   return lines.map(l => l.map(q).join(',')).join('\r\n');
 }
@@ -350,6 +367,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const p = _np.plan;
     if (t.matches('[data-np-push]')) { _np.push = t.checked; return; }
     if (t.dataset.np === 'shareRules') { p.shareRules = t.checked; npDirty(); renderNutritionPlanEditor(); return; }
+    if (t.dataset.np === 'clientPicksDays') { p.settings.clientPicksDays = t.checked; npDirty(); renderNutritionPlanEditor(); return; }
     if (t.dataset.np === 'leadId') { p.leadId = t.value; const l = (_leads || []).find(x => x.id === t.value); if (l && !p.forName) p.forName = l.naam || ''; npDirty(); renderNutritionPlanEditor(); return; }
     if (t.dataset.npAs === 'clientUid') { _np.assign.clientUid = t.value; renderNutritionPlanEditor(); return; }
     if (t.dataset.npAs === 'startDate') { _np.assign.startDate = t.value; if (!p.clientUid) renderNutritionPlanEditor(); return; }
@@ -370,6 +388,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const p = _np.plan;
     const act = b.dataset.npAct;
     const rowIndex = sel => Number(b.closest(sel).getAttribute(sel.slice(1, -1)));
+    if (act === 'day') {
+      const d = b.dataset.day;
+      const days = p.settings.trainingWeekdays;
+      p.settings.trainingWeekdays = NPM().WEEKDAYS.filter(x => (x === d ? !days.includes(d) : days.includes(x)));
+      npDirty(); renderNutritionPlanEditor(); return;
+    }
     if (act === 'add-phase') {
       p.phases.push(NPM().phase({ name: 'New phase', kcalMode: 'offset', kcalValue: 0, proteinPerKg: 1.8, goalMode: 'stable' }, p.phases.length));
       npDirty(); renderNutritionPlanEditor(); return;

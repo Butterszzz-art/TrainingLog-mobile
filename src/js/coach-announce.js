@@ -106,7 +106,7 @@
       <p class="ca-lead">Your coach planned your nutrition week by week: what to eat each week, how much your weight should change, and what to look out for.</p>
       <div class="ca-where-title mx-kicker">How it works</div>
       <ul class="ca-where">
-        <li><b>Macros</b><span>Your calorie and macro targets change by themselves at the start of each week. On a “log your normal intake” week, just log what you eat.</span></li>
+        <li><b>Macros</b><span>Your calorie and macro targets change by themselves at the start of each week, and between training and rest days when your coach split them. On a “log your normal intake” week, just log what you eat.</span></li>
         <li><b>Settings → Your Coach</b><span>This week’s goal and note, next week, and every week of the plan.</span></li>
         <li><b>Weigh in</b><span>Weigh yourself most mornings: your coach judges the weekly average against the goal.</span></li>
       </ul>

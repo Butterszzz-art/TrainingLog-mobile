@@ -11184,7 +11184,10 @@ function renderAssignedNutritionPlanForAthlete() {
     const type = currentCoachMacroDayType(assigned);
     if (summary) {
       // A nutrition-plan week has one target for every day.
-      const label = assigned.planWeek ? `Week ${assigned.planWeek}${assigned.phaseName ? ` · ${assigned.phaseName}` : ''}` : COACH_MACRO_DAY_LABELS[type];
+      // …and a training and a rest day when the coach split the week.
+      const label = assigned.planWeek
+        ? `Week ${assigned.planWeek}${assigned.phaseName ? ` · ${assigned.phaseName}` : ''}${assigned.days?.rest ? ` · ${COACH_MACRO_DAY_LABELS[type]}` : ''}`
+        : COACH_MACRO_DAY_LABELS[type];
       summary.textContent = `${label}: ${dayLabel}${assigned.note ? ` — ${assigned.note}` : ''}`;
     }
     if (meta) meta.textContent = assigned.coachUsername ? `From ${assigned.coachUsername}` : '';
