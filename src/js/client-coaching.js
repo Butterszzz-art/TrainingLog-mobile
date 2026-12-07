@@ -345,11 +345,37 @@
    *    PlanToday.macroPhases); the stand-alone macroPlan stays as `fallback`
    *    for dates outside the plan.
    *  - A plan that didn't load this time (offline) keeps the stored phases.
+   *  - A week-by-week nutrition plan (assignment.nutritionPlan, from the coach
+   *    dashboard's Nutrition → Plans) comes first: one phase per week with a
+   *    kcal target (NutritionPlanModel.toMacroPhases). Log-only weeks have no
+   *    phase, so the athlete's own targets (or the macroPlan fallback) apply.
    */
-  function coachMacroEntry({ assignments, plan, planLoaded, activeUids, current, PlanToday, now = Date.now() }) {
+  function coachMacroEntry({ assignments, plan, planLoaded, activeUids, current, PlanToday, NutritionPlan, now = Date.now() }) {
     const withPlan = (assignments || [])
       .filter(a => a && activeUids.has(a.coachUid) && a.macroPlan && a.macroPlan.days && a.macroPlan.days.training)
       .sort((a, b) => tsMs(b.updatedAt) - tsMs(a.updatedAt));
+    const withWeeks = NutritionPlan ? (assignments || [])
+      .filter(a => a && activeUids.has(a.coachUid) && a.nutritionPlan && Array.isArray(a.nutritionPlan.weeks) && a.nutritionPlan.weeks.length)
+      .sort((a, b) => tsMs(b.updatedAt) - tsMs(a.updatedAt)) : [];
+    if (withWeeks.length) {
+      const a = withWeeks[0];
+      const weekly = NutritionPlan.toMacroPhases(a.nutritionPlan);
+      const m = withPlan.find(x => x.coachUid === a.coachUid);
+      if (weekly.length) {
+        return {
+          source: 'coach',
+          coachUid: a.coachUid,
+          coachUsername: a.coachUsername || '',
+          nutritionPlanId: a.nutritionPlan.planId || '',
+          days: weekly[0].days,
+          schedule: {},
+          phases: weekly,
+          fallback: m ? { days: m.macroPlan.days, schedule: m.macroPlan.schedule || {}, note: m.macroPlan.note || '' } : null,
+          note: '',
+          assignedAt: tsMs(a.updatedAt) || now,
+        };
+      }
+    }
     const planCoach = plan && plan.client && plan.client.coachUid;
     const phases = plan && activeUids.has(planCoach) && PlanToday ? PlanToday.macroPhases(plan) : [];
     if (phases.length) {
@@ -475,7 +501,50 @@
     return out;
   }
 
-  const api = { programRevOf, pendingCoachPrograms, checkInPhotoPlan, fingerprint, buildShareSnapshot, weeklySessionCounts, sessionTimes, weeklyMuscleSets, compliancePercent, weekStart, isoDay, parseNote, unseenCounts, tsMs, buildCoachOverview, coachMacroEntry };
+  // ── Week-by-week nutrition plan (coach dashboard Nutrition → Plans) ──
+  // This week's targets, weight goal and note, next week, every week and the
+  // coach's rules (when shared). The Macros tab follows it on its own
+  // (coachMacroEntry); this is where the athlete reads the plan.
+  // Pure (exported for tests); the browser side calls it from renderYourCoach.
+  function nutritionWeekLine(w) {
+    if (!w) return '';
+    return w.logOnly || w.kcal == null
+      ? `Log your normal intake · ${w.protein} g protein`
+      : `${w.kcal} kcal · ${w.protein}P / ${w.carbs}C / ${w.fat}F`;
+  }
+
+  function nutritionPlanHtml(asn, { NP = root && root.NutritionPlanModel, today = isoDay(new Date()) } = {}) {
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const np = asn && asn.nutritionPlan;
+    if (!np || !Array.isArray(np.weeks) || !np.weeks.length || !NP) return '';
+    const now = NP.weekFor(np, today);
+    const first = np.weeks[0];
+    const last = np.weeks[np.weeks.length - 1];
+    const next = now ? np.weeks[now.week] : today < first.from ? first : null;
+    const head = now ? `Week ${now.week} of ${np.weeks.length} · ${esc(now.phase)}`
+      : today < first.from ? `Starts ${esc(first.from)}` : 'Finished';
+    const weekRows = np.weeks.map(w => `<tr class="${now && w.week === now.week ? 'is-now' : ''}">
+        <td><span class="yc-np-dot" style="background:${esc(w.color || '#7c8a99')}"></span>${w.week}</td><td>${esc(w.phase)}</td>
+        <td>${w.logOnly || w.kcal == null ? 'Log' : w.kcal}</td><td>${w.protein}</td><td>${w.carbs == null ? '—' : w.carbs}</td><td>${w.fat == null ? '—' : w.fat}</td><td>${esc(w.goal || '')}</td></tr>`).join('');
+    const rules = arr(np.rules).map(r => `<li><b>${esc(r.when)}</b>${r.situation ? ` · ${esc(r.situation)}` : ''}<span>${esc(r.action)}</span></li>`).join('');
+    return `
+      <div class="mx-row yc-np">
+        <div class="mx-row-main"><span class="mx-lbl">Nutrition plan · ${head}</span>
+          <span class="mx-row-title">${esc(np.name)}</span>
+          ${now ? `<span class="mx-row-sub"><b>${esc(nutritionWeekLine(now))}</b>${now.goal ? ` · Goal: ${esc(now.goal)}` : ''}${now.block ? ` · ${esc(now.block)}` : ''}</span>
+          ${now.note ? `<span class="mx-row-sub">“${esc(now.note)}”</span>` : ''}` : ''}
+          ${next ? `<span class="mx-row-sub">${now ? 'Next week' : 'Week 1'}: ${esc(next.phase)} · ${esc(nutritionWeekLine(next))}</span>` : ''}
+          ${!now && today > last.to ? '<span class="mx-row-sub">Your plan has ended. Your coach will set what comes next.</span>' : ''}
+        </div>
+        <button type="button" class="mx-outline" data-yc-open-macros="1">Macros</button>
+      </div>
+      <details class="yc-np-all"><summary>All ${np.weeks.length} weeks${rules ? ' and your coach’s rules' : ''}</summary>
+        <div class="yc-np-scroll"><table class="yc-np-table"><thead><tr><th>Wk</th><th>Phase</th><th>kcal</th><th>P</th><th>C</th><th>F</th><th>Goal</th></tr></thead><tbody>${weekRows}</tbody></table></div>
+        ${rules ? `<ul class="yc-np-rules">${rules}</ul>` : ''}
+      </details>`;
+  }
+
+  const api = { programRevOf, pendingCoachPrograms, checkInPhotoPlan, fingerprint, buildShareSnapshot, weeklySessionCounts, sessionTimes, weeklyMuscleSets, compliancePercent, weekStart, isoDay, parseNote, unseenCounts, tsMs, buildCoachOverview, coachMacroEntry, nutritionPlanHtml };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (!root || !root.document) return;
   root.ClientCoaching = api;
@@ -774,7 +843,7 @@
     const current = store[username];
     const next = coachMacroEntry({
       assignments: state.assignments, plan: state.plan, planLoaded: !!state.planLoaded,
-      activeUids, current, PlanToday: root.PlanToday,
+      activeUids, current, PlanToday: root.PlanToday, NutritionPlan: root.NutritionPlanModel,
     });
     if (next === undefined) return;
     if (JSON.stringify(current || null) === JSON.stringify(next)) return;
@@ -1222,7 +1291,8 @@
               ${program ? `<span class="mx-row-sub">${program.days.length} day${program.days.length === 1 ? '' : 's'} a week · ${esc(arr(program.frequency).join(', '))}</span>` : ''}</div>
             ${program ? `<button type="button" class="mx-outline" data-yc-import="${esc(inv.coachUid)}" data-yc-rev="${esc(programRev)}">${startedRev === programRev ? 'Restart' : 'Start'}</button>` : ''}
           </div>${program ? programPositionHtml(asn) : ''}` : ''}
-        ${asn.macroPlan && asn.macroPlan.days ? `
+        ${nutritionPlanHtml(asn)}
+        ${asn.nutritionPlan && asn.nutritionPlan.weeks ? '' : asn.macroPlan && asn.macroPlan.days ? `
           <div class="mx-row">
             <div class="mx-row-main"><span class="mx-lbl">Macro targets</span><span class="mx-row-title">${esc(macroPlanLine(asn.macroPlan))}</span>
               <span class="mx-row-sub">Your Macros tab follows these, picking today's day type from your coach's weekly pattern.</span></div>

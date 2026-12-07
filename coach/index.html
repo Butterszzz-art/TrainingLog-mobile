@@ -126,6 +126,9 @@
         <button class="rail-nav-item" data-rail="meals" onclick="railNavGo('meals')" title="Meals">
           <span class="rail-nav-icon ui-icon" data-icon="utensils" aria-hidden="true"></span><span class="rail-nav-label">Meals</span><span class="rail-nav-count" id="railCountMeals">0</span>
         </button>
+        <button class="rail-nav-item" data-rail="nutritionplans" onclick="railNavGo('nutritionplans')" title="Nutrition plans">
+          <span class="rail-nav-icon ui-icon" data-icon="target" aria-hidden="true"></span><span class="rail-nav-label">Plans</span><span class="rail-nav-count" id="railCountNutritionPlans">0</span>
+        </button>
         <div class="rail-nav-group rail-nav-group--end"></div>
         <button class="rail-nav-item" data-rail="settings" onclick="railNavGo('settings')" title="Settings">
           <span class="rail-nav-icon ui-icon" data-icon="settings" aria-hidden="true"></span><span class="rail-nav-label">Settings</span><span class="rail-nav-soon">Soon</span>
@@ -351,6 +354,30 @@
           </div>
         </div>
 
+        <!-- Nutrition plans: week-by-week plans, with or without a client (coach/nutrition-plans.js). -->
+        <div class="ws-panel" id="wsPanel-nutritionplans">
+          <div class="ws-split">
+            <div class="pod ws-side-card ws-picker">
+              <div class="pod-row">
+                <span class="pod-kicker">Nutrition plans</span>
+                <span class="ws-panel-actions">
+                  <button class="bulk-action-btn bulk-action-btn--brass" onclick="newNutritionPlan()">+ New</button>
+                  <button class="bulk-action-btn bulk-action-btn--ghost" onclick="newNutritionPlan(true)" title="A worked example: baseline log, recomp, maintenance, surplus">Example</button>
+                </span>
+              </div>
+              <div class="np-filters" role="group" aria-label="Show">
+                <button type="button" class="pb-tab" data-np-filter="all" onclick="filterNutritionPlans('all')">All</button>
+                <button type="button" class="pb-tab" data-np-filter="unassigned" onclick="filterNutritionPlans('unassigned')">Not assigned</button>
+                <button type="button" class="pb-tab" data-np-filter="assigned" onclick="filterNutritionPlans('assigned')">Assigned</button>
+              </div>
+              <div class="client-list" id="npList"><p class="ws-empty-note">Loading plans…</p></div>
+            </div>
+            <div class="pod ws-side-card ws-thread np-editor" id="npEditor">
+              <p class="ws-empty-note">Pick a plan, or start a new one. Plans don’t need a client: build one before your client has the app and send it when they’re on your roster.</p>
+            </div>
+          </div>
+        </div>
+
         <!-- Calendar: check-ins due, roadmap dates and your own entries (coach/planning.js). -->
         <div class="ws-panel" id="wsPanel-calendar">
           <div class="pod ws-side-card">
@@ -518,6 +545,8 @@
   <script src="technique-videos.js"></script>
   <script src="meal-planner.js"></script>
   <script src="libraries.js"></script>
+  <script src="../src/js/nutrition-plan-model.js"></script>
+  <script src="nutrition-plans.js"></script>
   <script src="planning.js"></script>
   <script src="teams.js"></script>
   <script src="../src/js/program-import-core.js"></script>

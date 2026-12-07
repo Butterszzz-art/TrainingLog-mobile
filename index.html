@@ -4609,6 +4609,7 @@
 <!-- Then V2 UI -->
 <script src="src/js/plan-preview.js"></script>
 <script src="src/js/plan-today.js"></script>
+<script src="src/js/nutrition-plan-model.js"></script>
 <script src="src/js/coach-announce.js"></script>
 <script src="src/js/coach-meals.js"></script>
 <script src="src/js/exercise-videos.js"></script>
@@ -11121,7 +11122,11 @@ function getAssignedNutritionPlan(userId, isoDate) {
   const day = isoDate || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const phase = entry.phases.find(p => p.from <= day && day <= p.to);
   if (phase) {
-    return { ...entry, days: phase.days, schedule: phase.schedule || (entry.fallback && entry.fallback.schedule) || null, phaseType: phase.type, fromPlan: true };
+    return {
+      ...entry, days: phase.days, schedule: phase.schedule || (entry.fallback && entry.fallback.schedule) || null, phaseType: phase.type, fromPlan: true,
+      // A week of the coach's nutrition plan: its name, number and note.
+      ...(phase.week ? { planWeek: phase.week, phaseName: phase.phaseName || '', note: phase.note || '' } : {}),
+    };
   }
   return entry.fallback ? { ...entry, ...entry.fallback, fromPlan: false } : null;
 }
@@ -11178,7 +11183,9 @@ function renderAssignedNutritionPlanForAthlete() {
   if (assigned.source === 'coach') {
     const type = currentCoachMacroDayType(assigned);
     if (summary) {
-      summary.textContent = `${COACH_MACRO_DAY_LABELS[type]}: ${dayLabel}${assigned.note ? ` — ${assigned.note}` : ''}`;
+      // A nutrition-plan week has one target for every day.
+      const label = assigned.planWeek ? `Week ${assigned.planWeek}${assigned.phaseName ? ` · ${assigned.phaseName}` : ''}` : COACH_MACRO_DAY_LABELS[type];
+      summary.textContent = `${label}: ${dayLabel}${assigned.note ? ` — ${assigned.note}` : ''}`;
     }
     if (meta) meta.textContent = assigned.coachUsername ? `From ${assigned.coachUsername}` : '';
     card.style.display = 'block';
