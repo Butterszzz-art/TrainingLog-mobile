@@ -5050,7 +5050,6 @@ function _doLocalLogin(username) {
     renderDailyMacroProgress?.();
     if (typeof window.renderTodayProgramCard === 'function') window.renderTodayProgramCard();
     if (typeof window.initSessionContext === 'function') window.initSessionContext();
-    loadUserPlan();
     setTimeout(() => { if (typeof showReadinessIfNeeded === 'function') showReadinessIfNeeded(); }, 1500);
   });
 }
@@ -5891,6 +5890,10 @@ function _runPostLoginSequence(renderFn) {
   // Back mid-workout in performance mode — re-enter it now that login has
   // navigated to Home (src/js/performance-mode.js)
   if (typeof window.restorePerformanceModeIfNeeded === 'function') window.restorePerformanceModeIfNeeded();
+  // Ask the server for the plan on every sign-in (password, Firebase,
+  // offline). Without this the app kept treating paid and admin accounts as
+  // Free until a payment screen happened to refresh it.
+  if (typeof loadUserPlan === 'function') loadUserPlan();
 
   _loadingAppReady = true;
   _startLoadingScreen();
@@ -6716,6 +6719,7 @@ async function finishAppleSignup() {
     localStorage.setItem('fitnessAppUser', res.username);
     _applyRememberMe(res.username);
     document.getElementById('appleUsernameContainer').style.display = 'none';
+    if (typeof loadUserPlan === 'function') loadUserPlan();
     showOnboarding();
   } catch (err) {
     if (errorEl) errorEl.textContent = err.message || 'Could not create your account. Please try again.';
@@ -19714,6 +19718,10 @@ async function fetchDailyLogs(username) {
   initSmartGoalForm();
   if (typeof updateStreakCounter === 'function') updateStreakCounter();
   if (window.CoachNudges) window.CoachNudges.sync();
+
+  // Opened while already signed in: fetch the plan (Pro, Coach, admin) now.
+  // Sign-ins load it in _runPostLoginSequence; this is the other way in.
+  if (savedUser && typeof loadUserPlan === 'function') loadUserPlan();
 
   // Home is rendered — let the launch loading screen finish (no-op otherwise)
   if (typeof window._markAppReady === 'function') window._markAppReady();
