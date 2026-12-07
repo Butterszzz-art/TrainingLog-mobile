@@ -33,7 +33,16 @@
  * getMuscleGroup, or the row's Muscle column). The Volume view holds the
  * program's MEV / MAV / MRV per muscle and colours each week's sets by zone;
  * Progression holds each muscle at MEV (first block) or at the block before
- * plus a few sets. */
+ * plus a few sets.
+ *
+ * Speed: linked weeks (on by default) carry structural edits in a week —
+ * exercises added, removed, reordered or renamed, supersets, rest, notes,
+ * days — to the later weeks of its block, each keeping its own sets, reps,
+ * RIR and load. Quick add takes many lines at once (paste a list), "A1 …" /
+ * "Bench 3x8 + Row 3x10" for supersets, and suggests exercise names.
+ *
+ * Breaks: "+ Break" puts weeks off (holiday, illness, injury…) anywhere in
+ * the program; ← → move a week, "Duplicate block" repeats a mesocycle. */
 (function (root) {
   'use strict';
 
@@ -42,7 +51,67 @@
   const TYPE_OPTIONS = [['', 'Type'], ['compound', 'Compound'], ['isolation', 'Isolation'], ['core', 'Core']];
   // Rows with the same letter are a superset: the app alternates them and
   // rests ~45 s between them (BU Time-efficient training).
-  const SUPERSET_OPTIONS = [['', '—']].concat(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].map(l => [l, l]));
+  const SS_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+  const SUPERSET_OPTIONS = [['', '—']].concat(SS_LETTERS.map(l => [l, l]));
+  const BREAK_OPTIONS = Object.keys(M.BREAK_REASONS).map(k => [k, M.BREAK_REASONS[k]]);
+  // Fields a linked week takes from the week it follows; the rest
+  // (sets, reps, RIR, load) are its own progression.
+  const LINKED_FIELDS = ['name', 'type', 'restSec', 'restSecMax', 'notes'];
+  const LINKED_OPTIONAL = ['muscle', 'superset'];
+  let mountCount = 0;
+
+  function clone(v) { return JSON.parse(JSON.stringify(v)); }
+
+  /** Row id without its week prefix: the same row in another week. */
+  function rowKey(id) { return String(id || '').replace(/^w\d+-/, ''); }
+
+  /** "bench press#1": a row's name and which of that name it is in its day. */
+  function nameKey(list, i) {
+    const base = String(list[i].name || '').trim().toLowerCase();
+    let n = 0;
+    for (let j = 0; j <= i; j++) if (String(list[j].name || '').trim().toLowerCase() === base) n++;
+    return base + '#' + n;
+  }
+
+  /** Per row of a day: { letter, pos (1-based), size } when it is in a superset. */
+  function supersetInfo(day) {
+    const size = {};
+    day.exercises.forEach(e => { if (e.superset) size[e.superset] = (size[e.superset] || 0) + 1; });
+    const seen = {};
+    return day.exercises.map((e, i) => {
+      if (!e.superset || size[e.superset] < 2) return null;
+      seen[e.superset] = (seen[e.superset] || 0) + 1;
+      const prev = day.exercises[i - 1];
+      const next = day.exercises[i + 1];
+      return { letter: e.superset, pos: seen[e.superset], size: size[e.superset],
+        first: !prev || prev.superset !== e.superset, last: !next || next.superset !== e.superset };
+    });
+  }
+
+  function groupName(size) {
+    return size >= 4 ? 'Giant set' : size === 3 ? 'Tri-set' : 'Superset';
+  }
+
+  function freeLetter(day, taken) {
+    const used = new Set(day.exercises.map(e => e.superset).filter(Boolean).concat(taken || []));
+    return SS_LETTERS.find(l => !used.has(l)) || null;
+  }
+
+  // Exercise names for the suggestions: the app's catalogue (exerciseMuscleMap.js).
+  let catalogue = null;
+  function catalogueNames() {
+    if (!catalogue) {
+      const list = typeof root.getAllExerciseNames === 'function' ? root.getAllExerciseNames() : [];
+      catalogue = new Map();
+      list.forEach(n => { const k = String(n).trim().toLowerCase(); if (k && !catalogue.has(k)) catalogue.set(k, String(n).trim()); });
+    }
+    return catalogue;
+  }
+
+  /** The catalogue's spelling of a name typed in any case ("bench press" → "Bench Press"). */
+  function canonicalName(name) {
+    return catalogueNames().get(String(name).trim().toLowerCase()) || name;
+  }
   const ZONE_TEXT = { below: 'below MEV', productive: 'MEV–MAV', high: 'MAV–MRV', over: 'over MRV' };
   const LANDMARK_LABEL = { mev: 'MEV', mav: 'MAV', mrv: 'MRV' };
 
@@ -131,10 +200,12 @@
   }
 
   function newRow(week, day, fields) {
+    const f = Object.assign({}, fields || {});
+    if (!f.id) delete f.id;
     return Object.assign({
       id: 'w' + week + '-' + day.dayId + '-e' + Date.now().toString(36) + Math.floor(Math.random() * 1e4),
       name: '', type: null, sets: 3, repsMin: 10, repsMax: null, rir: null, lastSetRir: null, restSec: null, restSecMax: null, notes: '',
-    }, fields || {});
+    }, f);
   }
 
   function restText(e) {
@@ -143,8 +214,31 @@
 
   function mount(container, program, opts) {
     const options_ = opts || {};
-    const state = { program: expand(program), week: 1, saving: false, message: '', view: 'week', sheetAll: false, panel: null, repLimits: {} };
+    // One builder per container. Opening another (Edit, + New program, an
+    // example) used to add a second set of listeners on the same element:
+    // every click then ran twice, once against the program opened before,
+    // so rows and days doubled and Save also wrote the old program back.
+    if (typeof container.__pbUnmount === 'function') container.__pbUnmount();
+    const handlers = [];
+    // Events from a builder nested inside this container (the import opens
+    // one under the banner) are that builder's, not this one's.
+    const on = (type, fn) => {
+      const own = ev => {
+        const pb = ev.target && ev.target.closest ? ev.target.closest('.pb') : null;
+        if (pb && pb.parentNode && pb.parentNode !== container) return undefined;
+        return fn(ev);
+      };
+      container.addEventListener(type, own);
+      handlers.push([type, own]);
+    };
+    const unmount = () => {
+      handlers.splice(0).forEach(([t, fn]) => container.removeEventListener(t, fn));
+      if (container.__pbUnmount === unmount) delete container.__pbUnmount;
+    };
+    container.__pbUnmount = unmount;
     const single = !!options_.single;
+    const state = { program: expand(program), week: 1, saving: false, message: '', view: 'week', sheetAll: false, panel: null, repLimits: {}, linked: !single, touched: false };
+    const listId = 'pbNames' + (++mountCount);
     const savedWorkouts = () => (typeof options_.workouts === 'function' ? options_.workouts() || [] : []);
 
     function week() { return state.program.weeks[state.week - 1]; }
@@ -154,10 +248,14 @@
       return '<input class="pb-in pb-in--num" type="number" inputmode="numeric" data-f="' + field + '" value="' + esc(value == null ? '' : value) + '"' + (attrs || '') + '>';
     }
 
-    function rowHtml(e, di, ei, warnedIds) {
+    function rowHtml(e, di, ei, warnedIds, ss, next) {
       const warned = warnedIds.has(e.id);
-      return '<tr class="pb-row' + (warned ? ' is-warned' : '') + '" data-d="' + di + '" data-e="' + ei + '">'
-        + '<td class="pb-name-cell"><input class="pb-in pb-in--name" data-f="name" value="' + esc(e.name) + '" placeholder="Exercise" maxlength="80" aria-label="Exercise">'
+      const linkedNext = !!(next && e.superset && next.superset === e.superset);
+      const ssClass = ss ? ' pb-row--ss pb-ss--' + (SS_LETTERS.indexOf(ss.letter) % 4) + (ss.first ? ' is-ss-first' : '') + (ss.last ? ' is-ss-last' : '') : '';
+      return '<tr class="pb-row' + (warned ? ' is-warned' : '') + ssClass + '" data-d="' + di + '" data-e="' + ei + '">'
+        + '<td class="pb-name-cell">'
+        + (ss ? '<span class="pb-ss-badge" title="' + esc(groupName(ss.size) + ' ' + ss.letter + ': done back to back, short rest between') + '">' + ss.letter + ss.pos + '</span>' : '')
+        + '<input class="pb-in pb-in--name" data-f="name" value="' + esc(e.name) + '" placeholder="Exercise" maxlength="80" aria-label="Exercise" list="' + listId + '" autocomplete="off">'
         + (root.ExerciseVideos ? root.ExerciseVideos.button(e.name, root.coachExerciseVideos || []) : '') + '</td>'
         + '<td><select class="pb-in" data-f="type" aria-label="Type">' + options(TYPE_OPTIONS, e.type) + '</select></td>'
         + '<td><select class="pb-in pb-in--muscle" data-f="muscle" aria-label="Muscle the sets count toward">'
@@ -173,6 +271,8 @@
         + '<td class="pb-row-act">'
         + '<button type="button" class="pb-icon" data-act="up" title="Move up" aria-label="Move up"' + (ei === 0 ? ' disabled' : '') + '>↑</button>'
         + '<button type="button" class="pb-icon" data-act="down" title="Move down" aria-label="Move down">↓</button>'
+        + (next ? '<button type="button" class="pb-icon pb-icon--ss' + (linkedNext ? ' is-on' : '') + '" data-act="ss-next" title="' + (linkedNext ? 'Split from the next exercise' : 'Superset with the next exercise') + '" aria-label="' + (linkedNext ? 'Split superset' : 'Superset with next') + '">⛓</button>' : '')
+        + '<button type="button" class="pb-icon" data-act="dup-row" title="Duplicate" aria-label="Duplicate exercise">⧉</button>'
         + '<button type="button" class="pb-icon" data-act="del-row" title="Remove" aria-label="Remove exercise">✕</button>'
         + '</td></tr>';
     }
@@ -184,6 +284,7 @@
     }
 
     function dayHtml(d, di, warnedIds, dayWarned) {
+      const ss = supersetInfo(d);
       return '<section class="pb-day' + (dayWarned.has(d.dayId) ? ' is-warned' : '') + '" data-d="' + di + '">'
         + '<header class="pb-day-head">'
         + (single ? '' : '<select class="pb-in pb-in--weekday" data-f="weekday" aria-label="Weekday">' + options(WEEKDAY_OPTIONS, d.weekday) + '</select>'
@@ -194,11 +295,27 @@
         + (single ? '' : '<button type="button" class="pb-link" data-act="del-day">Remove day</button>')
         + '</header>'
         + '<table class="pb-table"><thead><tr><th>Exercise</th><th>Type</th><th title="The muscle these sets count toward for MEV / MAV / MRV">Muscle</th><th title="Same letter = superset">SS</th><th>Sets</th><th>Reps</th><th>RIR</th><th title="RIR on the last set; empty = same">Last set</th><th title="% of 1RM or kg">Load</th><th>Rest</th><th>Notes</th><th></th></tr></thead>'
-        + '<tbody>' + d.exercises.map((e, ei) => rowHtml(e, di, ei, warnedIds)).join('') + '</tbody></table>'
-        + '<input class="pb-in pb-quick" data-quick="' + di + '" placeholder="Quick add: Squat 4x6-8 @2 75% 2-3min — Enter" aria-label="Quick add exercise">'
+        + '<tbody>' + d.exercises.map((e, ei) => rowHtml(e, di, ei, warnedIds, ss[ei], d.exercises[ei + 1])).join('') + '</tbody></table>'
+        + '<input class="pb-in pb-quick" data-quick="' + di + '" list="' + listId + '" autocomplete="off" placeholder="Quick add: Squat 4x6-8 @2 75% 2-3min · Enter · paste a list · Bench 3x8 + Row 3x10 = superset" aria-label="Quick add exercise">'
         + (!single && savedWorkouts().length ? '<select class="pb-in pb-insert" data-insert="' + di + '" aria-label="Insert a saved workout"><option value="">+ Insert a saved workout…</option>'
           + savedWorkouts().map(w => '<option value="' + esc(w.id) + '">' + esc(w.name) + ' (' + w.exercises.length + ')</option>').join('') + '</select>' : '')
         + '</section>';
+    }
+
+    // Suggestions for every exercise name field: this program's names first, then the catalogue.
+    function datalistHtml() {
+      const own = new Map();
+      state.program.weeks.forEach(w => w.days.forEach(d => d.exercises.forEach(e => {
+        const k = e.name.trim().toLowerCase();
+        if (k && !own.has(k)) own.set(k, e.name.trim());
+      })));
+      (typeof options_.exerciseNames === 'function' ? options_.exerciseNames() || [] : []).forEach(n => {
+        const k = String(n).trim().toLowerCase();
+        if (k && !own.has(k)) own.set(k, String(n).trim());
+      });
+      const rest = [];
+      catalogueNames().forEach((name, k) => { if (!own.has(k)) rest.push(name); });
+      return '<datalist id="' + listId + '">' + Array.from(own.values()).concat(rest).map(n => '<option value="' + esc(n) + '">').join('') + '</datalist>';
     }
 
     function warnHtml(here, otherWeeks) {
@@ -210,6 +327,7 @@
     // After a row edit: update warnings, highlights and counts without
     // replacing the inputs (a full render would drop keyboard focus).
     function refresh() {
+      syncIfTouched();
       const list = warnings();
       const here = list.filter(x => x.week === state.week);
       const otherWeeks = Array.from(new Set(list.filter(x => x.week !== state.week).map(x => x.week)));
@@ -234,7 +352,53 @@
 
     function statsText(s) {
       if (single) return s.exerciseCount + ' rows';
-      return (s.blockCount ? s.blockCount + (s.blockCount === 1 ? ' block · ' : ' blocks · ') : '') + s.weekCount + ' wk · ' + s.dayCount + ' days/wk · ' + s.exerciseCount + ' rows';
+      return (s.blockCount ? s.blockCount + (s.blockCount === 1 ? ' block · ' : ' blocks · ') : '') + s.weekCount + ' wk'
+        + (s.breakCount ? ' (' + s.breakCount + ' off)' : '') + ' · ' + s.dayCount + ' days/wk · ' + s.exerciseCount + ' rows';
+    }
+
+    // ── Linked weeks ────────────────────────────────────────────────────────
+    // The later weeks of the open week's block (breaks skipped).
+    function linkedWeeks() {
+      const r = currentRun();
+      const out = [];
+      if (single || !r || week().break) return out;
+      for (let n = state.week + 1; n <= r.to; n++) if (!state.program.weeks[n - 1].break) out.push(n);
+      return out;
+    }
+
+    function touched() { state.touched = true; }
+
+    function syncIfTouched() {
+      if (!state.touched) return;
+      state.touched = false;
+      if (state.linked) syncLater();
+    }
+
+    // Later weeks of the block take this week's days and rows (order, names,
+    // supersets, rest, notes) and keep their own sets, reps, RIR and load.
+    function syncLater() {
+      const src = week();
+      linkedWeeks().forEach(n => {
+        const w = state.program.weeks[n - 1];
+        w.days = src.days.map(sd => {
+          const old = w.days.find(d => d.dayId === sd.dayId);
+          const oldRows = old ? old.exercises : [];
+          const used = new Set();
+          const sameCount = oldRows.length === sd.exercises.length;
+          const exercises = sd.exercises.map((se, i) => {
+            let m = oldRows.find(o => !used.has(o) && rowKey(o.id) === rowKey(se.id));
+            if (!m) { const k = nameKey(sd.exercises, i); m = oldRows.find((o, j) => !used.has(o) && nameKey(oldRows, j) === k); }
+            if (!m && sameCount && !used.has(oldRows[i])) m = oldRows[i];
+            if (!m) return Object.assign(clone(se), { id: 'w' + n + '-' + rowKey(se.id) });
+            used.add(m);
+            const row = Object.assign({}, m);
+            LINKED_FIELDS.forEach(f => { row[f] = se[f]; });
+            LINKED_OPTIONAL.forEach(f => { if (se[f]) row[f] = se[f]; else delete row[f]; });
+            return row;
+          });
+          return Object.assign({}, old || {}, { dayId: sd.dayId, weekday: sd.weekday, label: sd.label, focus: sd.focus, notes: sd.notes, exercises });
+        });
+      });
     }
 
     function blockIndex(id) {
@@ -256,8 +420,9 @@
         const tabs = [];
         for (let n = r.from; n <= r.to; n++) {
           const wk = state.program.weeks[n - 1];
-          tabs.push('<button type="button" role="tab" class="pb-tab' + (n === state.week ? ' is-active' : '') + (list.some(x => x.week === n) ? ' has-warn' : '') + (wk.deload ? ' is-deload' : '')
-            + '" aria-selected="' + (n === state.week) + '" data-week="' + n + '"' + (wk.deload ? ' title="Deload week"' : '') + '>W' + n + (wk.deload ? '<small>D</small>' : '') + '</button>');
+          const title = wk.break ? 'Week off: ' + M.BREAK_REASONS[wk.break] + (wk.note ? ' · ' + wk.note : '') : wk.deload ? 'Deload week' : '';
+          tabs.push('<button type="button" role="tab" class="pb-tab' + (n === state.week ? ' is-active' : '') + (list.some(x => x.week === n) ? ' has-warn' : '') + (wk.deload ? ' is-deload' : '') + (wk.break ? ' is-break' : '')
+            + '" aria-selected="' + (n === state.week) + '" data-week="' + n + '"' + (title ? ' title="' + esc(title) + '"' : '') + '>W' + n + (wk.break ? '<small>off</small>' : wk.deload ? '<small>D</small>' : '') + '</button>');
         }
         return '<div class="pb-run' + (r.block ? ' pb-run--b' + (bi % 6) : '') + '">'
           + (r.block ? '<div class="pb-run-head" title="' + esc(r.block.goal) + '">' + esc(r.block.name) + ' <span>W' + r.from + (r.to > r.from ? '–' + r.to : '') + '</span></div>' : (state.program.blocks.length ? '<div class="pb-run-head pb-run-head--none">No block</div>' : ''))
@@ -273,8 +438,10 @@
         + '<label class="pb-meta"><span>Week name</span><input class="pb-in" data-wf="label" value="' + esc(w.label) + '" maxlength="40"></label>'
         + '<label class="pb-meta"><span>Mesocycle</span><select class="pb-in" data-wf="block"><option value="">No block</option>'
         + state.program.blocks.map(b => '<option value="' + esc(b.id) + '"' + (b.id === w.block ? ' selected' : '') + '>' + esc(b.name) + '</option>').join('') + '</select></label>'
-        + '<label class="pb-meta pb-meta--check"><input type="checkbox" data-wf="deload"' + (w.deload ? ' checked' : '') + '><span>Deload week</span></label>'
-        + '<label class="pb-meta pb-meta--grow"><span>Week note (the client sees it)</span><input class="pb-in" data-wf="note" value="' + esc(w.note) + '" maxlength="300" placeholder="e.g. Push the last set of each lift"></label>'
+        + (w.break
+          ? '<label class="pb-meta"><span>Week off for</span><select class="pb-in" data-wf="break">' + options(BREAK_OPTIONS, w.break) + '</select></label>'
+          : '<label class="pb-meta pb-meta--check"><input type="checkbox" data-wf="deload"' + (w.deload ? ' checked' : '') + '><span>Deload week</span></label>')
+        + '<label class="pb-meta pb-meta--grow"><span>Week note (the client sees it)</span><input class="pb-in" data-wf="note" value="' + esc(w.note) + '" maxlength="300" placeholder="' + (w.break ? 'e.g. Walk 8k steps a day, back on Monday the 12th' : 'e.g. Push the last set of each lift') + '"></label>'
         + (blk ? '<label class="pb-meta"><span>Block name</span><input class="pb-in" data-bf="name" value="' + esc(blk.name) + '" maxlength="40"></label>'
           + '<label class="pb-meta pb-meta--grow"><span>Block goal</span><input class="pb-in" data-bf="goal" value="' + esc(blk.goal) + '" maxlength="200" placeholder="e.g. Volume: 10 → 16 sets for quads"></label>'
           + '<button type="button" class="pb-link pb-link--danger" data-act="del-block" title="The weeks stay; they just leave the block">Remove block</button>' : '')
@@ -288,6 +455,17 @@
     function panelHtml() {
       const pn = state.panel;
       if (!pn) return '';
+      if (pn.kind === 'break') {
+        return '<div class="pb-panel" data-panel="break"><div class="pb-panel-title">Week off</div>'
+          + '<div class="pb-panel-grid">'
+          + '<label class="pb-meta"><span>Reason</span><select class="pb-in" data-pp="reason">' + options(BREAK_OPTIONS, pn.reason) + '</select></label>'
+          + numField('weeks', 'Weeks', pn.weeks, ' min="1" max="8"')
+          + numField('after', 'After week', pn.after, ' min="0" max="' + state.program.weeks.length + '" title="0 = before week 1"')
+          + '<label class="pb-meta pb-meta--wide"><span>Note for the client</span><input class="pb-in" data-pp="note" value="' + esc(pn.note) + '" maxlength="300" placeholder="e.g. Holiday: stay active, walk daily"></label>'
+          + '</div>'
+          + '<p class="pb-panel-note">The weeks after it move back. A break has no sessions; the client sees it as a week off with your note. Progression, Copy week and the Sheet step over it, and a break inside a mesocycle stays part of it.</p>'
+          + '<div class="pb-panel-acts"><button type="button" class="mp-btn" data-act="break-create">Add break</button><button type="button" class="pb-link" data-act="panel-close">Cancel</button></div></div>';
+      }
       if (pn.kind === 'meso') {
         return '<div class="pb-panel" data-panel="meso"><div class="pb-panel-title">New mesocycle</div>'
           + '<div class="pb-panel-grid">'
@@ -406,7 +584,7 @@
       const other = perWeek.some(w => w.other > 0);
       const custom = Object.keys(state.program.volume || {}).length;
       const head = '<tr><th class="pb-sheet-ex">Muscle</th><th title="Minimum effective volume">MEV</th><th title="Maximum adaptive volume">MAV</th><th title="Maximum recoverable volume">MRV</th>'
-        + cols.map(n => '<th class="' + (state.program.weeks[n - 1].deload ? 'is-deload' : '') + '">W' + n + (state.program.weeks[n - 1].deload ? ' · D' : '') + '</th>').join('') + '</tr>';
+        + cols.map(n => colHead(n)).join('') + '</tr>';
       const rows = used.map(m => {
         const lm = lmFor(m);
         const own = !!(state.program.volume && state.program.volume[m]);
@@ -448,7 +626,7 @@
       const last = runs().slice(-1)[0];
       if (!last) return 1;
       let w = last.from;
-      while (w < last.to && last.deloads.includes(w)) w++;
+      while (w < last.to && (last.deloads.includes(w) || last.breaks.includes(w))) w++;
       return w;
     }
 
@@ -497,12 +675,17 @@
       return out.sort((a, b) => (a.weekday || 99) - (b.weekday || 99));
     }
 
+    function colHead(n) {
+      const w = state.program.weeks[n - 1];
+      return '<th class="' + (w.break ? 'is-break' : w.deload ? 'is-deload' : '') + '"' + (w.break ? ' title="' + esc(M.BREAK_REASONS[w.break]) + '"' : '') + '>W' + n + (w.break ? ' · off' : w.deload ? ' · D' : '') + '</th>';
+    }
+
     function sheetHtml() {
       const { from, to } = sheetRange();
       const cols = [];
       for (let n = from; n <= to; n++) cols.push(n);
       const p = state.program;
-      const head = '<tr><th class="pb-sheet-ex">Exercise</th>' + cols.map(n => '<th class="' + (p.weeks[n - 1].deload ? 'is-deload' : '') + '">W' + n + (p.weeks[n - 1].deload ? ' · D' : '') + '</th>').join('') + '</tr>';
+      const head = '<tr><th class="pb-sheet-ex">Exercise</th>' + cols.map(n => colHead(n)).join('') + '</tr>';
       const days = sheetDays(from, to);
       const totals = cols.map(n => p.weeks[n - 1].days.reduce((t, d) => t + d.exercises.reduce((m, e) => m + (Number(e.sets) || 0), 0), 0));
       const body = days.map(d => {
@@ -541,6 +724,7 @@
     }
 
     function render() {
+      syncIfTouched();
       const p = state.program;
       const w = week();
       const list = warnings();
@@ -571,23 +755,44 @@
         + '<button type="button" class="pb-link" data-act="meso-open">+ Mesocycle</button>'
         + '<button type="button" class="pb-link" data-act="progress-open"' + (p.weeks.length > 1 ? '' : ' disabled') + '>Progression…</button>'
         + '<button type="button" class="pb-link" data-act="copy-week">Copy W' + state.week + ' → W' + (state.week + 1) + '</button>'
-        + '<button type="button" class="pb-link" data-act="add-week">+ Empty week</button>'
+        + '<button type="button" class="pb-link" data-act="add-week" title="Inserts an empty week after W' + state.week + '">+ Empty week</button>'
+        + '<button type="button" class="pb-link" data-act="break-open" title="Weeks off: holiday, illness, injury, travel…">+ Break</button>'
+        + (w.block ? '<button type="button" class="pb-link" data-act="dup-block" title="Adds a copy of this mesocycle after the last week">Duplicate block</button>' : '')
+        + (p.weeks.length > 1 ? '<span class="pb-move"><button type="button" class="pb-icon" data-act="week-left" title="Move W' + state.week + ' earlier" aria-label="Move week earlier"' + (state.week === 1 ? ' disabled' : '') + '>←</button>'
+          + '<button type="button" class="pb-icon" data-act="week-right" title="Move W' + state.week + ' later" aria-label="Move week later"' + (state.week === p.weeks.length ? ' disabled' : '') + '>→</button></span>' : '')
         + (p.weeks.length > 1 ? '<button type="button" class="pb-link pb-link--danger" data-act="del-week">Delete W' + state.week + '</button>' : '')
         + '</div></div>'
+        + (single || sheet ? '' : linkHtml())
         + (single ? '' : panelHtml())
         + (single || sheet ? '' : weekMetaHtml() + weekVolumeHtml())
         + '<div class="pb-warn-slot">' + warnHtml(here, otherWeeks) + '</div>'
         + (sheet
           ? '<div class="pb-sheet-bar"><span>' + (state.sheetAll || !currentRun() ? 'All weeks' : (currentRun().block ? esc(currentRun().block.name) : 'Weeks') + ' · W' + sheetRange().from + '–W' + sheetRange().to) + '</span>'
             + '<label class="pb-meta--check"><input type="checkbox" data-act="sheet-all"' + (state.sheetAll ? ' checked' : '') + '> Show every week</label></div>' + (vol ? volumeHtml() : sheetHtml())
-          : '<div class="pb-days">' + w.days.map((d, di) => dayHtml(d, di, warnedIds, dayWarned)).join('') + '</div>'
+          : w.break
+            ? '<div class="pb-break-card"><strong>Week off · ' + esc(M.BREAK_REASONS[w.break]) + '</strong>'
+              + '<p>No sessions this week. The client sees it as a week off' + (w.note ? ' with your note' : '') + ', then carries on with W' + (state.week + 1 <= p.weeks.length ? state.week + 1 : 1) + '.</p>'
+              + '<button type="button" class="pb-link" data-act="unbreak">Make it a training week</button></div>'
+            : '<div class="pb-days">' + w.days.map((d, di) => dayHtml(d, di, warnedIds, dayWarned)).join('') + '</div>'
             + (single ? '' : '<button type="button" class="pb-link" data-act="add-day">+ Add training day</button>'))
+        + datalistHtml()
         + '<div class="pb-foot">'
         + '<button type="button" class="mp-btn" data-act="save"' + (state.saving ? ' disabled' : '') + '>' + (state.saving ? 'Saving…' : single ? 'Save workout' : 'Save to library') + '</button>'
         + '<button type="button" class="pb-link" data-act="cancel">Cancel</button>'
         + (single ? '' : '<button type="button" class="pb-link" data-act="export-csv" title="Opens in Excel or Google Sheets; Import file reads it back">Export CSV</button>')
         + '<span class="pb-msg" role="status">' + esc(state.message) + '</span>'
         + '</div></div>';
+    }
+
+    // "Changes flow to W2–W5": whether week edits carry on through the block.
+    function linkHtml() {
+      const later = linkedWeeks();
+      if (!later.length) return '';
+      const span = 'W' + later[0] + (later.length > 1 ? '–W' + later[later.length - 1] : '');
+      return '<label class="pb-linkbar" title="Adding, removing, reordering or renaming exercises, supersets, rest, notes and days in W' + state.week
+        + ' also change ' + span + '. Sets, reps, RIR and load stay per week (use Progression).">'
+        + '<input type="checkbox" data-act="link-toggle"' + (state.linked ? ' checked' : '') + '> '
+        + (state.linked ? 'Changes here also go to ' + span : 'Only this week changes (' + span + ' stay as they are)') + '</label>';
     }
 
     function rowAt(el) {
@@ -603,7 +808,7 @@
     }
 
     // Typing: update the state, no re-render (keeps focus).
-    container.addEventListener('input', ev => {
+    on('input', ev => {
       const t = ev.target;
       if (t.dataset.wf === 'label' || t.dataset.wf === 'note') { week()[t.dataset.wf] = t.value; return; }
       if (t.dataset.bf) {
@@ -641,10 +846,15 @@
     });
 
     // Committed changes (selects, rest text, number fields): re-render for warnings.
-    container.addEventListener('change', ev => {
+    on('change', ev => {
       const t = ev.target;
       if (t.dataset.wf === 'block') {
         if (t.value) week().block = t.value; else delete week().block;
+        render();
+        return;
+      }
+      if (t.dataset.wf === 'break') {
+        if (M.BREAK_REASONS[t.value]) week().break = t.value;
         render();
         return;
       }
@@ -673,11 +883,11 @@
         const w = savedWorkouts().find(x => x.id === t.value);
         const target = week().days[Number(t.dataset.insert)];
         if (w && target) {
-          w.exercises.forEach(e => target.exercises.push(newRow(state.week, target, Object.assign({}, e, { id: undefined }))));
-          target.exercises.forEach(e => { if (!e.id) e.id = newRow(state.week, target).id; });
+          w.exercises.forEach(e => { if (target.exercises.length < M.LIMITS.exercises) target.exercises.push(newRow(state.week, target, Object.assign({}, e, { id: '' }))); });
           if (!target.label) target.label = w.name;
           if (!target.focus && w.focus) target.focus = w.focus;
           state.message = 'Inserted ' + w.name + '.';
+          touched();
         }
         render();
         return;
@@ -685,14 +895,26 @@
       const f = t.dataset.f;
       if (!f) return;
       const { day, ex } = rowAt(t);
+      if (!ex && day && (f === 'label' || f === 'focus')) { touched(); refresh(); return; }
       if (!ex && day && f === 'weekday') {
+        touched();
         day.weekday = numOrNull(t.value);
         week().days.sort((a, b) => (a.weekday || 99) - (b.weekday || 99));
         render();
         return;
       }
-      if (ex && f === 'muscle') { if (t.value) ex.muscle = t.value; else delete ex.muscle; refreshWeekVolume(); return; }
-      if (ex && f === 'superset') { if (t.value) ex.superset = t.value; else delete ex.superset; render(); return; }
+      if (ex && f === 'muscle') { if (t.value) ex.muscle = t.value; else delete ex.muscle; touched(); refresh(); refreshWeekVolume(); return; }
+      if (ex && f === 'superset') {
+        if (t.value) { ex.superset = t.value; keepTogether(day, ex); } else delete ex.superset;
+        touched();
+        render();
+        return;
+      }
+      if (ex && (f === 'name' || f === 'type' || f === 'rest' || f === 'notes')) touched();
+      if (ex && f === 'name' && ex.name.trim()) {
+        const canon = canonicalName(ex.name.trim());
+        if (canon !== ex.name) { ex.name = canon; t.value = canon; }
+      }
       if (ex && f === 'type') ex.type = t.value || null;
       else if (ex && f === 'rest') { Object.assign(ex, M.parseRest(t.value)); t.value = restText(ex); }
       else if (ex && f === 'load') { Object.assign(ex, M.parseLoad(t.value)); t.value = loadText(ex); }
@@ -784,7 +1006,7 @@
       return true;
     }
 
-    container.addEventListener('keydown', ev => {
+    on('keydown', ev => {
       const t = ev.target;
       if (ev.key === 'Enter' && t.dataset.sadd !== undefined) {
         ev.preventDefault();
@@ -802,20 +1024,83 @@
         return;
       }
       if (ev.key === 'Enter' && t.dataset.sw) { ev.preventDefault(); t.blur(); return; }
+      // Enter in a row's text field: done with it, on to the next exercise.
+      if (ev.key === 'Enter' && t.dataset.f && t.tagName === 'INPUT' && t.closest('.pb-row')) {
+        ev.preventDefault();
+        const di = t.closest('[data-d]').dataset.d;
+        t.blur();
+        const q = container.querySelector('[data-quick="' + di + '"]');
+        if (q) q.focus();
+        return;
+      }
       if (ev.key !== 'Enter' || t.dataset.quick === undefined) return;
       ev.preventDefault();
-      const text = t.value.trim();
-      if (!text) return;
-      const day = week().days[Number(t.dataset.quick)];
-      const row = M.parseQuickEntry(text);
-      if (!row.name) return;
-      day.exercises.push(newRow(state.week, day, Object.assign(row, { type: M.guessType(row.name) })));
-      render();
-      const again = container.querySelector('[data-quick="' + t.dataset.quick + '"]');
-      if (again) again.focus();
+      quickAdd(t, t.value);
     });
 
-    container.addEventListener('click', async ev => {
+    // A pasted list in quick add: one row per line.
+    on('paste', ev => {
+      const t = ev.target;
+      if (t.dataset.quick === undefined) return;
+      const text = ev.clipboardData && ev.clipboardData.getData('text');
+      if (!text || !/[\r\n]/.test(text.trim())) return;
+      ev.preventDefault();
+      quickAdd(t, (t.value ? t.value + '\n' : '') + text);
+    });
+
+    /**
+     * Quick-add text → rows. One exercise per line; "A1 Bench 3x8" or
+     * "A: Bench 3x8" puts a row in superset A; "Bench 3x8 + Row 3x10" makes
+     * the parts of a line one superset.
+     */
+    function quickRows(text, day) {
+      const taken = [];
+      const out = [];
+      String(text || '').split(/\r?\n/).map(l => l.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').trim()).filter(Boolean).forEach(line => {
+        let letter = null;
+        const m = line.match(/^([A-Ha-h])\d{0,2}\s*[:.)]\s*|^([A-Ha-h])\d{1,2}\s+/);
+        if (m) { letter = (m[1] || m[2]).toUpperCase(); line = line.slice(m[0].length).trim(); }
+        const parts = line.split(/\s+\+\s+/).map(x => x.trim()).filter(Boolean);
+        if (parts.length > 1 && !letter) letter = freeLetter(day, taken);
+        if (letter) taken.push(letter);
+        parts.forEach(part => {
+          const row = M.parseQuickEntry(part);
+          if (!row.name) return;
+          row.name = canonicalName(row.name);
+          row.type = M.guessType(row.name);
+          if (letter) row.superset = letter;
+          out.push(row);
+        });
+      });
+      return out;
+    }
+
+    function quickAdd(input, text) {
+      const di = input.dataset.quick;
+      const day = week().days[Number(di)];
+      if (!day) return;
+      const rows = quickRows(text, day);
+      if (!rows.length) return;
+      const room = M.LIMITS.exercises - day.exercises.length;
+      rows.slice(0, Math.max(0, room)).forEach(r => day.exercises.push(newRow(state.week, day, r)));
+      state.message = rows.length > room ? 'A day holds up to ' + M.LIMITS.exercises + ' exercises; ' + (rows.length - Math.max(0, room)) + ' left out.' : rows.length > 1 ? 'Added ' + rows.length + ' exercises.' : '';
+      touched();
+      render();
+      const again = container.querySelector('[data-quick="' + di + '"]');
+      if (again) again.focus();
+    }
+
+    // A row given a superset letter moves next to the others with that letter.
+    function keepTogether(day, ex) {
+      const idx = day.exercises.indexOf(ex);
+      const others = day.exercises.map((e, i) => (e !== ex && e.superset === ex.superset ? i : -1)).filter(i => i !== -1);
+      if (!others.length || others.includes(idx - 1) || others.includes(idx + 1)) return;
+      const last = Math.max.apply(null, others);
+      day.exercises.splice(idx, 1);
+      day.exercises.splice(last > idx ? last : last + 1, 0, ex);
+    }
+
+    on('click', async ev => {
       const tab = ev.target.closest('[data-week]');
       if (tab && container.contains(tab)) { state.week = Number(tab.dataset.week); render(); return; }
       const btn = ev.target.closest('[data-act]');
@@ -831,6 +1116,86 @@
         return;
       }
       if (act === 'sheet-all') { state.sheetAll = !!btn.checked; render(); return; }
+      if (act === 'link-toggle') { state.linked = !!btn.checked; render(); return; }
+      if (act === 'break-open') {
+        state.panel = { kind: 'break', reason: 'holiday', weeks: 1, after: state.week, note: '' };
+        render();
+        return;
+      }
+      if (act === 'break-create') {
+        const pn = state.panel;
+        const room = M.LIMITS.weeks - p.weeks.length;
+        if (room <= 0) { state.message = 'A program holds up to ' + M.LIMITS.weeks + ' weeks.'; render(); return; }
+        const count = Math.min(Math.max(1, Math.round(Number(pn.weeks) || 1)), 8, room);
+        const after = Math.min(Math.max(0, Math.round(Number(pn.after) || 0)), p.weeks.length);
+        const reason = M.BREAK_REASONS[pn.reason] ? pn.reason : 'other';
+        // Inside a mesocycle the break belongs to it (the block stays in one piece).
+        const before = p.weeks[after - 1];
+        const next = p.weeks[after];
+        const block = before && next && before.block && before.block === next.block ? before.block : null;
+        const add = [];
+        for (let i = 0; i < count; i++) add.push(Object.assign({ week: 0, label: '', note: String(pn.note || '').trim().slice(0, 300) }, block ? { block } : {}, { break: reason, days: [] }));
+        p.weeks.splice(after, 0, ...add);
+        renumber(p);
+        state.week = after + 1;
+        state.panel = null;
+        state.message = M.BREAK_REASONS[reason] + ': ' + (count > 1 ? 'W' + (after + 1) + '–W' + (after + count) : 'W' + (after + 1)) + ' off' + (next ? ', later weeks moved back' : '') + '.';
+        render();
+        return;
+      }
+      if (act === 'unbreak') {
+        const w = week();
+        let src = state.week - 1;
+        while (src >= 1 && p.weeks[src - 1].break) src--;
+        if (src < 1) { src = state.week + 1; while (src <= p.weeks.length && p.weeks[src - 1].break) src++; }
+        const from = src >= 1 && src <= p.weeks.length ? p.weeks[src - 1] : null;
+        delete w.break;
+        w.days = from ? clone(from.days).map(d => Object.assign(d, { exercises: d.exercises.map(e => Object.assign(e, { id: 'w' + state.week + '-' + rowKey(e.id) })) })) : [];
+        state.message = from ? 'W' + state.week + ' is a training week again (a copy of W' + src + ').' : '';
+        render();
+        return;
+      }
+      if (act === 'dup-block') {
+        const r = currentRun();
+        if (!r || !r.block) return;
+        const len = r.to - r.from + 1;
+        if (p.weeks.length + len > M.LIMITS.weeks) { state.message = 'A program holds up to ' + M.LIMITS.weeks + ' weeks.'; render(); return; }
+        if (p.blocks.length >= M.LIMITS.blocks) { state.message = 'A program holds up to ' + M.LIMITS.blocks + ' mesocycles.'; render(); return; }
+        const id = nextBlockId(p);
+        p.blocks.push({ id, name: (r.block.name + ' 2').slice(0, 40), goal: r.block.goal });
+        const first = p.weeks.length + 1;
+        for (let n = r.from; n <= r.to; n++) {
+          const copy = clone(p.weeks[n - 1]);
+          const at = p.weeks.length + 1;
+          copy.block = id;
+          copy.label = '';
+          copy.days.forEach(d => d.exercises.forEach(e => { e.id = 'w' + at + '-' + rowKey(e.id); }));
+          p.weeks.push(copy);
+        }
+        renumber(p);
+        state.week = first;
+        state.message = 'Added ' + p.blocks[p.blocks.length - 1].name + ' (W' + first + '–W' + (first + len - 1) + '). Rename it and set its progression.';
+        render();
+        return;
+      }
+      if (act === 'week-left' || act === 'week-right') {
+        const i = state.week - 1;
+        const j = act === 'week-left' ? i - 1 : i + 1;
+        if (j < 0 || j >= p.weeks.length) return;
+        const [w] = p.weeks.splice(i, 1);
+        p.weeks.splice(j, 0, w);
+        // A moved break joins the block around its new place (or none).
+        if (w.break) {
+          const a = p.weeks[j - 1];
+          const b = p.weeks[j + 1];
+          if (a && b && a.block && a.block === b.block) w.block = a.block;
+          else if (!(a && a.block === w.block) && !(b && b.block === w.block)) delete w.block;
+        }
+        renumber(p);
+        state.week = j + 1;
+        render();
+        return;
+      }
       if (act === 'panel-close') { state.panel = null; render(); return; }
       if (act === 'meso-open') {
         state.panel = { kind: 'meso', name: 'Mesocycle ' + (p.blocks.length + 1), goal: '', weeks: 5, from: 'copy', deloadLast: true, pctUp: 2.5, kgUp: 2.5 };
@@ -935,10 +1300,35 @@
         render();
         return;
       }
+      if (['up', 'down', 'del-row', 'dup-row', 'ss-next', 'del-day', 'add-day', 'compress-day'].includes(act)) touched();
       if (act === 'up' && ei > 0) { const [r] = day.exercises.splice(ei, 1); day.exercises.splice(ei - 1, 0, r); }
       else if (act === 'down' && ei < day.exercises.length - 1) { const [r] = day.exercises.splice(ei, 1); day.exercises.splice(ei + 1, 0, r); }
       else if (act === 'del-row') day.exercises.splice(ei, 1);
-      else if (act === 'del-day') {
+      else if (act === 'dup-row') {
+        if (day.exercises.length >= M.LIMITS.exercises) { state.message = 'A day holds up to ' + M.LIMITS.exercises + ' exercises.'; render(); return; }
+        const copy = clone(day.exercises[ei]);
+        delete copy.id;
+        day.exercises.splice(ei + 1, 0, newRow(state.week, day, copy));
+      } else if (act === 'ss-next') {
+        const a = day.exercises[ei];
+        const b = day.exercises[ei + 1];
+        if (!a || !b) return;
+        if (a.superset && a.superset === b.superset) {
+          // Split the group between a and b: the rows from b on get their own letter.
+          const old = a.superset;
+          const tail = day.exercises.slice(ei + 1).filter(e => e.superset === old);
+          const head = day.exercises.slice(0, ei + 1).filter(e => e.superset === old);
+          const letter = tail.length > 1 ? freeLetter(day) : null;
+          tail.forEach(e => { if (letter) e.superset = letter; else delete e.superset; });
+          if (head.length < 2) head.forEach(e => { delete e.superset; });
+        } else {
+          const letter = a.superset || b.superset || freeLetter(day);
+          if (!letter) { state.message = 'Every superset letter (A–H) is in use in this day.'; render(); return; }
+          if (b.superset && b.superset !== letter) { const old = b.superset; day.exercises.forEach(e => { if (e.superset === old) e.superset = letter; }); }
+          a.superset = letter;
+          b.superset = letter;
+        }
+      } else if (act === 'del-day') {
         if (day.exercises.length && !root.confirm('Remove ' + (day.label || 'this day') + ' from week ' + state.week + '?')) return;
         week().days.splice(di, 1);
       } else if (act === 'add-day') {
@@ -953,11 +1343,12 @@
         state.program = expand(M.copyWeek(M.readProgram(p), state.week));
         state.week += 1;
       } else if (act === 'add-week') {
+        // An empty week after the open one, in its block.
         if (p.weeks.length >= M.LIMITS.weeks) return;
-        const lastBlock = p.weeks.length ? p.weeks[p.weeks.length - 1].block : null;
-        p.weeks.push(Object.assign({ week: p.weeks.length + 1, label: '', note: '' }, lastBlock ? { block: lastBlock } : {}, { days: [] }));
+        const here = week();
+        p.weeks.splice(state.week, 0, Object.assign({ week: 0, label: '', note: '' }, here && here.block ? { block: here.block } : {}, { days: [] }));
         renumber(p);
-        state.week = p.weeks.length;
+        state.week += 1;
       } else if (act === 'del-week') {
         if (!root.confirm('Delete week ' + state.week + '? Later weeks move up one.')) return;
         p.weeks.splice(state.week - 1, 1);
@@ -975,6 +1366,7 @@
           state.message = (err && err.message) || 'Could not save the workout.';
         }
       } else if (act === 'cancel') {
+        unmount();
         if (options_.onCancel) options_.onCancel();
         return;
       } else if (act === 'save') {
@@ -996,6 +1388,7 @@
     render();
     return {
       getProgram: () => M.readProgram(state.program),
+      unmount,
       refresh: render,
       setWeek: n => { state.week = Math.max(1, Math.min(n, state.program.weeks.length)); render(); },
     };

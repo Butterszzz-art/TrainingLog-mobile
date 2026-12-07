@@ -2179,6 +2179,15 @@ async function unassignProgram() {
   renderProgram(client);
 }
 
+// Exercise names the coach already uses (library programs and saved
+// workouts), suggested first in the builder's name fields.
+function coachExerciseNames() {
+  const out = [];
+  (_programs || []).forEach(p => (p.weeks || []).forEach(w => (w.days || []).forEach(d => (d.exercises || []).forEach(e => { if (e && e.name) out.push(e.name); }))));
+  (_workouts || []).forEach(w => (w.exercises || []).forEach(e => { if (e && e.name) out.push(e.name); }));
+  return out;
+}
+
 // Builder (coach/program-builder.js): week tabs, day cards, row fields,
 // copy week → next, quick entry. `program` is a library entry to edit, or
 // none for a new one (one empty Monday to start from).
@@ -2193,6 +2202,7 @@ function showProgramBuilder(program) {
     // Saved workouts (coach/libraries.js): insert one into a day, or save a day as one.
     workouts: () => _workouts || [],
     onSaveWorkout: day => saveDayAsWorkout(day),
+    exerciseNames: coachExerciseNames,
   });
   if (!_workouts) loadWorkouts().then(list => { if (list.length && area.contains(area.querySelector('.pb'))) builder.refresh(); }).catch(() => {});
   area.querySelector('[data-pf="name"]')?.focus();

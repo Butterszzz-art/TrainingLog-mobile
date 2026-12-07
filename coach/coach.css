@@ -1643,3 +1643,19 @@ mark.pi-suggested { background: var(--warning-bg, rgba(168,124,56,.25)); color: 
 .se-note .pb-in { width: 100%; min-width: 140px; }
 .se-acts { white-space: nowrap; text-align: right; }
 .se-acts .pb-link { margin-left: 10px; }
+
+/* Program builder: supersets, linked weeks, breaks */
+.pb-row--ss td:first-child { box-shadow: inset 3px 0 0 var(--pb-ss, var(--primary)); }
+.pb-row--ss.is-ss-first td { border-top: 1px solid color-mix(in srgb, var(--pb-ss, var(--primary)) 45%, transparent); }
+.pb-row--ss.is-ss-last td { border-bottom: 1px solid color-mix(in srgb, var(--pb-ss, var(--primary)) 45%, transparent); }
+.pb-row--ss td { background: color-mix(in srgb, var(--pb-ss, var(--primary)) 6%, transparent); }
+.pb-ss--0 { --pb-ss: #2f8a63; } .pb-ss--1 { --pb-ss: #4a7fc1; } .pb-ss--2 { --pb-ss: #b07a2a; } .pb-ss--3 { --pb-ss: #8a5bb5; }
+.pb-row--ss .pb-name-cell .pb-in--name { width: calc(100% - 64px); }
+.pb-ss-badge { display: inline-block; margin-right: 4px; min-width: 26px; padding: 2px 5px; border-radius: 6px; background: var(--pb-ss, var(--primary)); color: #fff; font-family: var(--font-label); font-size: 11px; font-weight: 700; text-align: center; }
+.pb-icon--ss.is-on { color: var(--pb-ss, var(--primary)); }
+.pb-move { display: inline-flex; gap: 2px; align-items: center; }
+.pb-linkbar { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--text-sec); cursor: pointer; }
+.pb-tab.is-break:not(.is-active) { border-style: dotted; color: var(--text-muted); background: repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in srgb, var(--text-muted) 12%, transparent) 4px 8px); }
+.pb-sheet th.is-break { color: var(--text-muted); font-style: italic; }
+.pb-break-card { padding: 16px; border: 1px dashed var(--border); border-radius: var(--radius-sm, 12px); background: repeating-linear-gradient(135deg, transparent 0 8px, color-mix(in srgb, var(--text-muted) 6%, transparent) 8px 16px); }
+.pb-break-card p { margin: 6px 0 8px; font-size: 0.85rem; color: var(--text-sec); }
