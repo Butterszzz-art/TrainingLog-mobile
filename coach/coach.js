@@ -1048,7 +1048,7 @@ function renderCheckIn(c) {
   const review = photoReview(c);
   const reviewed = c.reviewedCheckInDate || '';
   const checkIns = list.filter(e => !e.photoOnly);
-  el.innerHTML = checkInSettingsCard(c) + addPhotosBar(c) + (sharesPhotos === false && !list.some(ci => ci.photoCount)
+  el.innerHTML = checkInSettingsCard(c) + addPhotosBar(c) + quickAdjustCheckInCard(c) + (sharesPhotos === false && !list.some(ci => ci.photoCount)
     ? '<p class="ws-empty-note ci-photo-off">' + ic('camera') + ' ' + escapeHtml(c.clientName || 'This client') + ' hasn\'t switched on photo sharing, so check-ins arrive without photos. You can add photos yourself.</p>' : '')
     + '<div class="ov-grid">' + list.map((ci, i) => {
       const prev = list.slice(i + 1).find(p => p.photoCount || p.coachPhotoCount);
@@ -1085,6 +1085,61 @@ function renderCheckIn(c) {
         + '</div>';
     }).join('') + '</div>';
   watchCheckInCards(c.id, el);
+  mountQuickAdjust(c, 'qaCheckinArea', checkIns[0] && checkIns[0].detail);
+}
+
+// ── Quick adjust (coach/quick-adjust.js) ──────────────────────────────────
+// The phone app's Quick adjust for the client's assigned program, on the
+// Program tab and above the check-ins (with suggestions from the latest
+// check-in's soreness and workload answers). Saves the library program, so
+// every client on it gets the change as an update.
+function quickAdjustCheckInCard(c) {
+  const current = (_programs || []).find(p => p.id === c.currentProgramId);
+  if (!current || !window.CoachQuickAdjust) return '';
+  return '<details class="d-card qa-card" open><summary class="d-card-title">Adjust ' + escapeHtml(current.name || 'program') + '</summary>'
+    + '<div id="qaCheckinArea"></div></details>';
+}
+
+// The program week the client is in today, when they follow this program.
+function clientProgramWeek(c, program) {
+  const PT = window.ProgramTimeline;
+  const M = window.ProgramModel;
+  if (!PT || !M || !c.activeProgramStartDate) return 1;
+  const slug = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const shared = String(c.activeProgramId || '');
+  if (!shared || !(shared === c.currentProgramId || shared.endsWith('-' + slug(c.currentProgramId)))) return 1;
+  const v2 = M.readProgram(program);
+  if (!v2) return 1;
+  const schedule = c.programSchedule && (!c.programSchedule.programId || c.programSchedule.programId === c.currentProgramId) ? c.programSchedule : null;
+  try {
+    const at = PT.locate({ program: M.toLibrary(v2), weekCount: v2.weeks.length, schedule, startDate: c.activeProgramStartDate, weekdays: M.stats(v2).weekdays });
+    if (!at || at.before) return 1;
+    if (at.finished) return v2.weeks.length;
+    let w = at.programWeek;
+    for (let i = at.slotIndex; !w && i >= 0; i--) w = at.slots[i] && at.slots[i].week;
+    return w || 1;
+  } catch {
+    return 1;
+  }
+}
+
+function mountQuickAdjust(c, hostId, detail) {
+  const host = document.getElementById(hostId);
+  const current = (_programs || []).find(p => p.id === c.currentProgramId);
+  if (!host || !current || !window.CoachQuickAdjust) return;
+  const QA = window.CoachQuickAdjust;
+  const week = clientProgramWeek(c, current);
+  const save = async v2 => {
+    await saveCoachProgram(current.id, Object.assign({}, v2, { name: current.name || v2.name }));
+  };
+  QA.mount(host, {
+    program: current,
+    currentWeek: week,
+    sharedWith: _clients.filter(x => x.id !== c.id && x.currentProgramId === c.currentProgramId).map(x => x.clientName || x.username),
+    suggestions: detail ? QA.suggest(window.checkInDetail ? window.checkInDetail.cleanDetail(detail) : detail, current, { from: week }) : [],
+    onApply: save,
+    onUndo: save,
+  });
 }
 
 // The detailed answers on a check-in (src/js/checkin-detail.js): flags to
@@ -1676,12 +1731,16 @@ function renderProgram(c) {
     + '<div class="d-card"><div class="d-card-title">Assigned: ' + escapeHtml(c.currentProgram || 'none') + '</div>' + preview
     + (c.activeProgramName && c.activeProgramName !== c.currentProgram ? '<p class="ws-empty-note">Client is currently following: ' + escapeHtml(c.activeProgramName) + '</p>' : '')
     + '</div>'
+    + (current && window.CoachQuickAdjust ? '<div class="d-card"><div class="d-card-title">Quick adjust</div>'
+      + '<p class="ws-empty-note">Small changes without opening the builder: sets, weekly volume, effort, a swap, a deload or a week off, from the client’s current week on.</p>'
+      + '<div id="qaProgramArea"></div></div>' : '')
     + (current && window.ScheduleEditor ? '<div class="d-card"><div class="d-card-title">Weeks for ' + escapeHtml(c.clientName || 'this client') + '</div>'
       + '<p class="ws-empty-note">Repeat a week or put in a week off for this client only. Dates and the current week follow the start date.</p>'
       + '<div id="scheduleEditorArea"></div></div>' : '')
     + '<div class="d-card"><div class="d-card-title">Technique videos</div><div id="techniqueVideosArea"><p class="ws-empty-note">Loading videos…</p></div></div>';
   initMasterPlan(c);
   if (current) mountScheduleEditor(c, current);
+  if (current) mountQuickAdjust(c, 'qaProgramArea');
   loadCoachExerciseVideos().then(renderTechniqueVideos);
 }
 
@@ -2179,6 +2238,15 @@ async function unassignProgram() {
   renderProgram(client);
 }
 
+// Exercise names the coach already uses (library programs and saved
+// workouts), suggested first in the builder's name fields.
+function coachExerciseNames() {
+  const out = [];
+  (_programs || []).forEach(p => (p.weeks || []).forEach(w => (w.days || []).forEach(d => (d.exercises || []).forEach(e => { if (e && e.name) out.push(e.name); }))));
+  (_workouts || []).forEach(w => (w.exercises || []).forEach(e => { if (e && e.name) out.push(e.name); }));
+  return out;
+}
+
 // Builder (coach/program-builder.js): week tabs, day cards, row fields,
 // copy week → next, quick entry. `program` is a library entry to edit, or
 // none for a new one (one empty Monday to start from).
@@ -2193,6 +2261,7 @@ function showProgramBuilder(program) {
     // Saved workouts (coach/libraries.js): insert one into a day, or save a day as one.
     workouts: () => _workouts || [],
     onSaveWorkout: day => saveDayAsWorkout(day),
+    exerciseNames: coachExerciseNames,
   });
   if (!_workouts) loadWorkouts().then(list => { if (list.length && area.contains(area.querySelector('.pb'))) builder.refresh(); }).catch(() => {});
   area.querySelector('[data-pf="name"]')?.focus();

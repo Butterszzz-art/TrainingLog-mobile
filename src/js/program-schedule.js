@@ -199,13 +199,27 @@
 
     // The coach's repeat / pause weeks (not for a master plan, which has its own calendar).
     const PT = global.ProgramTimeline || (typeof require === 'function' ? (() => { try { return require('./program-timeline'); } catch { return null; } })() : null);
-    const timeline = !program.planId && program.timeline && PT ? PT.slots(weekCount, program.timeline) : null;
+    let timeline = !program.planId && program.timeline && PT ? PT.slots(weekCount, program.timeline) : null;
+    // Break weeks the coach planned in the program itself (holiday, illness…,
+    // see program-model.js): a week off like a timeline pause.
+    const breaks = new Map();
+    if (!program.planId && Array.isArray(program.weeks)) {
+      program.weeks.forEach((w, i) => { if (w && w.break) breaks.set(i + 1, { reason: String(w.break), note: String(w.breakNote || '') }); });
+    }
+    if (breaks.size) {
+      timeline = (timeline || Array.from({ length: weekCount }, (_, i) => ({ week: i + 1, kind: 'week', note: '' })))
+        .map(s => (s.week !== null && breaks.has(s.week)
+          ? { week: null, kind: 'pause', note: breaks.get(s.week).note, breakWeek: s.week, reason: breaks.get(s.week).reason }
+          : s));
+    }
 
     /** The timeline slot for a training index: { week (null = pause), kind, note }. Past the end the program weeks go round again. */
     function slotAt(trainingIndex) {
       const i = Math.floor(trainingIndex / nDays);
       if (i < timeline.length) return timeline[i];
-      return { week: ((i - timeline.length) % weekCount) + 1, kind: 'week', note: '' };
+      const week = ((i - timeline.length) % weekCount) + 1;
+      // Past the end the program goes round again, its break weeks too.
+      return breaks.has(week) ? { week: null, kind: 'pause', note: breaks.get(week).note, breakWeek: week, reason: breaks.get(week).reason } : { week, kind: 'week', note: '' };
     }
 
     /** The program week a pause belongs to (the one before it), for labels. */
@@ -286,9 +300,10 @@
         day: isTraining ? dayAt(trainingIndex) : null,
         weekNum,
         cycleDay: cycle && !before ? cycleDay(startDate, date, cycle) + 1 : null,
-        phase: pause ? 'Pause week' : pauseSlot && pauseSlot.kind === 'busy' ? 'Busy week · maintenance' : weekCount > 1 ? phaseFor(weekNum) : '',
+        phase: pause ? (pauseSlot.breakWeek ? phaseFor(pauseSlot.breakWeek) || 'Week off' : 'Pause week') : pauseSlot && pauseSlot.kind === 'busy' ? 'Busy week · maintenance' : weekCount > 1 ? phaseFor(weekNum) : '',
         pause,
         pauseNote: pause ? pauseSlot.note || '' : '',
+        breakReason: pause && pauseSlot.reason ? pauseSlot.reason : null,
         repeat: !!(pauseSlot && pauseSlot.kind === 'repeat'),
         busy: !!(pauseSlot && pauseSlot.kind === 'busy'),
         busyNote: pauseSlot && pauseSlot.kind === 'busy' ? pauseSlot.note || '' : '',
