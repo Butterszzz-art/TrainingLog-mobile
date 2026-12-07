@@ -949,6 +949,39 @@ a.ci-msg-pin, a.bulk-action-btn { text-decoration: none; }
 .np-assign { margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--border); }
 .np-assigned { margin: 0 0 8px; font-size: 0.9rem; }
 .np-stale { color: var(--highlight, #d39b3a); font-weight: 700; }
+
+/* Client file → Overview: Program and Nutrition cards (client-overview-cards.js) */
+#ovNutritionHost > .d-card { margin: 0; }
+.ov-name { margin: 0 0 10px; }
+.ov-kvs { display: grid; gap: 6px; margin-bottom: 12px; }
+.ov-kv { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }
+.ov-kv > span { color: var(--text-sec); }
+.ov-kv > b { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; text-align: right; }
+.ov-kv > b small { color: var(--text-sec); font-weight: 500; }
+.ov-kv .ca-meter { width: 72px; }
+.ov-sub { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-sec); }
+.ov-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+.ov-actions { display: flex; gap: 8px; margin-top: 12px; }
+.ov-program .checkin-score-row { align-items: flex-start; }
+
+/* Client file → Overview: Check-in notes (checkin-records.js) */
+.cr-form { display: grid; gap: 10px; margin-bottom: 14px; }
+.cr-date { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-sec); }
+.cr-date .coach-input { width: auto; }
+.cr-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cr-send { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-sec); }
+.cr-msg { margin-left: auto; font-size: 12px; color: var(--text-sec); }
+.cr-msg.is-error { color: var(--danger, #d9604c); }
+.cr-history { display: grid; gap: 10px; }
+.cr-item { padding: 12px 0 2px; border-top: 1px solid rgba(132, 157, 144, 0.12); }
+.cr-item.is-editing { display: grid; gap: 8px; }
+.cr-item.is-editing .cr-edit-date { width: auto; justify-self: start; }
+.cr-item-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.cr-item-actions { display: inline-flex; gap: 12px; }
+.cr-text { margin: 0 0 8px; white-space: pre-wrap; line-height: 1.5; font-size: 14px; }
+.cr-context { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--text-sec); }
+.cr-context b { font-weight: 600; color: var(--text-primary, inherit); margin-right: 4px; }
+
 .np-days { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
 .np-days .pb-meta { margin-right: 4px; }
 .np-days .pb-tab { height: 28px; min-width: 46px; font-size: 0.78rem; }

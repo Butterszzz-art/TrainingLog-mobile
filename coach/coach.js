@@ -752,6 +752,10 @@ async function selectClient(id) {
   renderClientFile(client);
   switchDetailTab('overview');
   if (client.status === 'pending') return;
+  // The library plan gives the Overview this week's nutrition targets.
+  if (client.nutritionPlan && typeof loadNutritionPlans === 'function') {
+    loadNutritionPlans().then(() => refreshOverviewNutrition(client)).catch(() => {});
+  }
   await Promise.all([loadClientDetail(id), loadPrograms()]);
   if (_selectedClientId === id) renderClientFile(client);
 }
@@ -949,7 +953,6 @@ function renderOverview(c) {
   const ci = checkIns[0] || c.latestCheckInData || {};
   const bw = d?.bodyweight || [];
   const weeks = d?.weeklyWorkouts || [];
-  const m = c.macroTargets || {};
   const rate = c.weeklyWeightChangePercent;
   const days = daysSinceIso(c.lastCheckIn);
   const empty = (text) => '<p class="ws-empty-note">' + (loading ? 'Loading…' : text) + '</p>';
@@ -990,6 +993,13 @@ function renderOverview(c) {
       tone: days !== null && days >= 7 ? 'brass' : '', sub: ci.date ? shortDate(ci.date) : 'None shared yet' })
     + '</div>'
     + '<div class="ov-grid">'
+    // Program and nutrition at a glance, for running a check-in from here
+    // (coach/client-overview-cards.js).
+    + (window.ClientOverviewCards
+      ? window.ClientOverviewCards.programCard(c) + '<div id="ovNutritionHost">' + window.ClientOverviewCards.nutritionCard(c) + '</div>'
+      : '')
+    // Your private notes on this check-in (coach/checkin-records.js).
+    + (window.ClientCheckInRecords ? '<div id="ovRecordHost"></div>' : '')
     + '<div class="d-card d-card--wide">' + weightCard + '</div>'
     + '<div class="d-card">' + cardHead('Alerts', (c.alerts || []).length ? c.alerts.length : null)
     + ((c.alerts || []).length
@@ -1008,21 +1018,13 @@ function renderOverview(c) {
     + '<div class="d-card">' + cardHead('Latest check-in', null, null, ci.date ? '<span class="ca-chip">' + escapeHtml(shortDate(ci.date)) + '</span>' : '')
     + (ci.date ? scoreRows(ci, checkIns[1]) : empty('No check-ins shared yet.'))
     + '</div>'
-    + '<div class="d-card">' + cardHead('Macro targets')
-    + (c.macroPlan?.days
-      ? '<div class="d-stat-grid">' + MACRO_DAY_TYPES.filter(t => c.macroPlan.days[t.key]).map(t => {
-        const dd = c.macroPlan.days[t.key];
-        return stat(t.label, macroKcal(dd.protein, dd.carbs, dd.fat) + '<small>kcal</small>');
-      }).join('') + '</div>'
-      : m.calories ? '<div class="d-stat-grid">' + stat('Calories', m.calories) + stat('Protein', m.protein + '<small>g</small>') + stat('Carbs', m.carbs + '<small>g</small>') + stat('Fat', m.fat + '<small>g</small>') + '</div>'
-      : '<p class="ws-empty-note">No targets sent yet — see the Nutrition tab.</p>')
-    + '</div>'
     + '<div class="d-card d-card--wide ca-ai">' + cardHead('AI coach')
     + '<div class="ca-actions">'
     + '<button class="bulk-action-btn" onclick="aiAnalyse()"' + (ci.date ? '' : ' disabled title="Needs a shared check-in"') + '>' + ic('brain') + ' Analyse check-in</button>'
     + '<button class="bulk-action-btn bulk-action-btn--ghost" onclick="aiDraft()">' + ic('pencil') + ' Draft message</button>'
     + '</div><div id="aiResultBox" style="margin-top:10px;"></div></div>'
     + '</div>';
+  if (window.ClientCheckInRecords) window.ClientCheckInRecords.mount(document.getElementById('ovRecordHost'), c);
 }
 
 function scoreRows(ci, prev) {
@@ -2490,7 +2492,13 @@ async function loadFoodLog(c, { force = false } = {}) {
   } catch {
     _foodLogCache[c.id] = { code: 'network', message: 'Could not reach the server.' };
   }
-  if (_selectedClientId === c.id) renderFoodLog(c);
+  if (_selectedClientId === c.id) { renderFoodLog(c); refreshOverviewNutrition(c); }
+}
+
+// Repaint only the Overview's Nutrition card (keeps an AI result on the page).
+function refreshOverviewNutrition(c) {
+  const host = document.getElementById('ovNutritionHost');
+  if (host && window.ClientOverviewCards && _selectedClientId === c.id) host.innerHTML = window.ClientOverviewCards.nutritionCard(c);
 }
 
 const MEAL_LABELS = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snacks: 'Snacks' };
