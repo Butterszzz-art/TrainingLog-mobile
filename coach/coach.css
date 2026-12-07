@@ -1659,3 +1659,23 @@ mark.pi-suggested { background: var(--warning-bg, rgba(168,124,56,.25)); color: 
 .pb-sheet th.is-break { color: var(--text-muted); font-style: italic; }
 .pb-break-card { padding: 16px; border: 1px dashed var(--border); border-radius: var(--radius-sm, 12px); background: repeating-linear-gradient(135deg, transparent 0 8px, color-mix(in srgb, var(--text-muted) 6%, transparent) 8px 16px); }
 .pb-break-card p { margin: 6px 0 8px; font-size: 0.85rem; color: var(--text-sec); }
+
+/* Quick adjust (coach/quick-adjust.js) */
+.qa { display: flex; flex-direction: column; gap: 10px; }
+.qa-card > summary { cursor: pointer; }
+.qa-card[open] > summary { margin-bottom: 10px; }
+.qa-modes, .qa-presets, .qa-sugs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.qa-mode, .qa-preset, .qa-sug { border: 1px solid var(--border); background: transparent; color: var(--text-sec); border-radius: var(--radius-pill, 999px); padding: 5px 12px; cursor: pointer; font-size: 0.8rem; }
+.qa-mode.is-on, .qa-preset.is-on { background: var(--primary); border-color: var(--primary); color: var(--label-on-green, #050c08); font-weight: 700; }
+.qa-sug { display: inline-flex; flex-direction: column; align-items: flex-start; border-color: var(--border-brass, var(--primary)); border-radius: 10px; color: var(--text); text-align: left; }
+.qa-sug small { color: var(--text-muted); font-size: 0.7rem; }
+.qa-row { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; }
+.qa-field { display: flex; flex-direction: column; gap: 4px; }
+.qa-field--grow { flex: 1 1 220px; }
+.qa-lbl { font-size: 0.72rem; font-weight: 700; color: var(--text-muted); }
+.qa-in { min-width: 160px; margin: 0; }
+.qa-preview { padding: 10px 12px; border-radius: var(--radius-sm, 12px); background: var(--elevated-bg, var(--surface)); border: 1px solid var(--border); font-size: 0.85rem; white-space: pre-line; }
+.qa-preview.is-empty { color: var(--text-muted); }
+.qa-shared { margin: 0; font-size: 0.78rem; color: var(--highlight); }
+.qa-acts { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.qa-msg { font-size: 0.8rem; color: var(--text-muted); }
