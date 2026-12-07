@@ -130,3 +130,82 @@ describe('NutritionPlanModel helpers', () => {
     expect(M.problems(sheetPlan())).toEqual([]);
   });
 });
+
+describe('training / rest day split', () => {
+  // 80 kg, maintenance 2408, recomp −300 → 2108 average; rest days 400 less,
+  // 4 training days (Mon, Tue, Thu, Fri).
+  function splitPlan() {
+    const p = sheetPlan();
+    p.phases.find(ph => ph.id === 'ph_rec').restKcalLess = 400;
+    return p;
+  }
+
+  test('training days go up and rest days down, the weekly average holds', () => {
+    const r = M.computeWeeks(splitPlan())[2];
+    expect(r.kcal).toBe(2108);
+    expect(r.training.kcal).toBe(Math.round(2108 + 400 * 3 / 7)); // 2279
+    expect(r.rest.kcal).toBe(r.training.kcal - 400);
+    const avg = (r.training.kcal * 4 + r.rest.kcal * 3) / 7;
+    expect(Math.abs(avg - 2108)).toBeLessThan(1);
+  });
+
+  test('protein and fat stay the same; only carbs move', () => {
+    const r = M.computeWeeks(splitPlan())[2];
+    expect(r.rest.protein).toBe(r.training.protein);
+    expect(r.rest.fat).toBe(r.training.fat);
+    expect(r.training.carbs - r.rest.carbs).toBe(100);
+  });
+
+  test('phases without a split and log weeks have no rest day', () => {
+    const rows = M.computeWeeks(splitPlan());
+    expect(rows[0].rest).toBeNull();
+    expect(rows[8].rest).toBeNull();
+    expect(rows[8].training.kcal).toBe(2408);
+  });
+
+  test('a week can set its own split, including none', () => {
+    const p = splitPlan();
+    p.weeks[3].restKcalLess = 0;
+    p.weeks[9].restKcalLess = 200;
+    const rows = M.computeWeeks(p);
+    expect(rows[3].rest).toBeNull();
+    expect(rows[9].rest.kcal).toBe(rows[9].training.kcal - 200);
+    expect(rows[9].overridden.restKcalLess).toBe(true);
+  });
+
+  test('the number of training weekdays changes the shift', () => {
+    const p = splitPlan();
+    p.settings.trainingWeekdays = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+    const r = M.computeWeeks(p)[2];
+    expect(r.training.kcal).toBe(Math.round(2108 + 400 / 7));
+  });
+
+  test('snapshot: training numbers stay in kcal/carbs/fat, rest and average next to them, weekday pattern', () => {
+    const snap = M.toSnapshot(splitPlan(), '2027-01-04');
+    const w = snap.weeks[2];
+    expect(w).toMatchObject({ kcal: 2279, avgKcal: 2108, rest: { kcal: 1879, protein: 168 } });
+    expect(snap.schedule).toEqual({ mon: 'training', tue: 'training', wed: 'rest', thu: 'training', fri: 'training', sat: 'rest', sun: 'rest' });
+    expect(M.toSnapshot(sheetPlan(), '2027-01-04').schedule).toBeNull();
+  });
+
+  test('macro phases carry the rest day and the pattern only in split weeks', () => {
+    const phases = M.toMacroPhases(M.toSnapshot(splitPlan(), '2027-01-04'));
+    expect(phases[0].days.rest).toMatchObject({ calories: 1879 });
+    expect(phases[0].schedule.wed).toBe('rest');
+    const maint = phases.find(ph => ph.week === 9);
+    expect(maint.days.rest).toBeUndefined();
+    expect(maint.schedule).toBeNull();
+  });
+
+  test('when the client picks the days there is no pattern', () => {
+    const p = splitPlan();
+    p.settings.clientPicksDays = true;
+    expect(M.toSnapshot(p, '2027-01-04').schedule).toBeNull();
+  });
+
+  test('problems check the rest day', () => {
+    const p = splitPlan();
+    p.phases.find(ph => ph.id === 'ph_rec').restKcalLess = 2000;
+    expect(M.problems(p).some(x => /rest days/.test(x))).toBe(true);
+  });
+});

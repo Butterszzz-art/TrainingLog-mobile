@@ -508,9 +508,19 @@
   // Pure (exported for tests); the browser side calls it from renderYourCoach.
   function nutritionWeekLine(w) {
     if (!w) return '';
-    return w.logOnly || w.kcal == null
-      ? `Log your normal intake · ${w.protein} g protein`
-      : `${w.kcal} kcal · ${w.protein}P / ${w.carbs}C / ${w.fat}F`;
+    if (w.logOnly || w.kcal == null) return `Log your normal intake · ${w.protein} g protein`;
+    if (w.rest) return `Training days ${w.kcal} kcal (${w.carbs}C) · rest days ${w.rest.kcal} kcal (${w.rest.carbs}C) · ${w.protein}P / ${w.fat}F`;
+    return `${w.kcal} kcal · ${w.protein}P / ${w.carbs}C / ${w.fat}F`;
+  }
+
+  const WEEKDAY_SHORT = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' };
+  /** "Training days: Mon, Tue, Thu, Fri" from the plan's pattern, or how to mark them. */
+  function nutritionDaysLine(np) {
+    if (!arr(np.weeks).some(w => w.rest)) return '';
+    const days = np.schedule ? Object.keys(WEEKDAY_SHORT).filter(d => np.schedule[d] === 'training') : [];
+    return days.length
+      ? `Training days: ${days.map(d => WEEKDAY_SHORT[d]).join(', ')}. Your Macros tab switches on those days.`
+      : 'Tick “Training day” in your Macros tab on the days you train.';
   }
 
   function nutritionPlanHtml(asn, { NP = root && root.NutritionPlanModel, today = isoDay(new Date()) } = {}) {
@@ -525,7 +535,8 @@
       : today < first.from ? `Starts ${esc(first.from)}` : 'Finished';
     const weekRows = np.weeks.map(w => `<tr class="${now && w.week === now.week ? 'is-now' : ''}">
         <td><span class="yc-np-dot" style="background:${esc(w.color || '#7c8a99')}"></span>${w.week}</td><td>${esc(w.phase)}</td>
-        <td>${w.logOnly || w.kcal == null ? 'Log' : w.kcal}</td><td>${w.protein}</td><td>${w.carbs == null ? '—' : w.carbs}</td><td>${w.fat == null ? '—' : w.fat}</td><td>${esc(w.goal || '')}</td></tr>`).join('');
+        <td>${w.logOnly || w.kcal == null ? 'Log' : w.rest ? `${w.kcal} / ${w.rest.kcal}` : w.kcal}</td><td>${w.protein}</td><td>${w.carbs == null ? '—' : w.rest ? `${w.carbs} / ${w.rest.carbs}` : w.carbs}</td><td>${w.fat == null ? '—' : w.fat}</td><td>${esc(w.goal || '')}</td></tr>`).join('');
+    const daysLine = nutritionDaysLine(np);
     const rules = arr(np.rules).map(r => `<li><b>${esc(r.when)}</b>${r.situation ? ` · ${esc(r.situation)}` : ''}<span>${esc(r.action)}</span></li>`).join('');
     return `
       <div class="mx-row yc-np">
@@ -535,11 +546,12 @@
           ${now.note ? `<span class="mx-row-sub">“${esc(now.note)}”</span>` : ''}` : ''}
           ${next ? `<span class="mx-row-sub">${now ? 'Next week' : 'Week 1'}: ${esc(next.phase)} · ${esc(nutritionWeekLine(next))}</span>` : ''}
           ${!now && today > last.to ? '<span class="mx-row-sub">Your plan has ended. Your coach will set what comes next.</span>' : ''}
+          ${daysLine && !(today > last.to) ? `<span class="mx-row-sub">${esc(daysLine)}</span>` : ''}
         </div>
         <button type="button" class="mx-outline" data-yc-open-macros="1">Macros</button>
       </div>
       <details class="yc-np-all"><summary>All ${np.weeks.length} weeks${rules ? ' and your coach’s rules' : ''}</summary>
-        <div class="yc-np-scroll"><table class="yc-np-table"><thead><tr><th>Wk</th><th>Phase</th><th>kcal</th><th>P</th><th>C</th><th>F</th><th>Goal</th></tr></thead><tbody>${weekRows}</tbody></table></div>
+        <div class="yc-np-scroll"><table class="yc-np-table"><thead><tr><th>Wk</th><th>Phase</th><th>kcal${arr(np.weeks).some(w => w.rest) ? ' (train / rest)' : ''}</th><th>P</th><th>C</th><th>F</th><th>Goal</th></tr></thead><tbody>${weekRows}</tbody></table></div>
         ${rules ? `<ul class="yc-np-rules">${rules}</ul>` : ''}
       </details>`;
   }
