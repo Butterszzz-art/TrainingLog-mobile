@@ -98,7 +98,7 @@ describe('groupSessionLog', () => {
 
 describe('appendToSessionEntry (live logging)', () => {
   function load() {
-    const html = fs.readFileSync('index.html', 'utf8');
+    const html = fs.readFileSync('js/app-main.js', 'utf8');
     const grab = (startMarker, endMarker) => {
       const start = html.indexOf(startMarker);
       return html.slice(start, html.indexOf(endMarker, start));

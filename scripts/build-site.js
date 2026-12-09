@@ -63,7 +63,7 @@ function copyDir(fromRel) {
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT);
 const count = copyDir('');
-for (const must of ['index.html', 'sw.js', 'coach/index.html', 'invite/index.html', '.well-known/apple-app-site-association']) {
+for (const must of ['index.html', 'js/app-main.js', 'sw.js', 'coach/index.html', 'invite/index.html', '.well-known/apple-app-site-association']) {
   if (!fs.existsSync(path.join(OUT, must))) {
     console.error('build-site: missing ' + must);
     process.exit(1);

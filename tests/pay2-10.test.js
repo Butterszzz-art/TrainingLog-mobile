@@ -82,7 +82,7 @@ describe('Coach AI 80% notice', () => {
 
 describe('Founder Lifetime €199 copy', () => {
   test('paywall copy comes from the Stripe price, no hardcoded 149 anywhere', () => {
-    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const html = fs.readFileSync(path.join(ROOT, 'js', 'app-main.js'), 'utf8');
     expect(html).toContain("desc: 'Pro forever · Founder edition: limited to 100', per: ' one-time'");
     const hits = [];
     (function walk(dir) {

@@ -10,7 +10,7 @@ describe('typeMacro (typing a macro on the Adjust tab)', () => {
   let doc;
 
   beforeEach(() => {
-    const html = fs.readFileSync('index.html', 'utf8');
+    const html = fs.readFileSync('js/app-main.js', 'utf8');
     const start = html.indexOf('function _updateSliderDisplay()');
     const end = html.indexOf('function saveSliderMacros', start);
     const dom = new JSDOM(`<!DOCTYPE html>

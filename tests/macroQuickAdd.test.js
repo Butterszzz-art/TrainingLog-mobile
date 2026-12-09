@@ -5,7 +5,7 @@ const vm = require('vm');
 // (chips, ± buttons, food search) used to bump an in-memory counter for that
 // one row only, so calories stayed at 0, the pace nudge read 0g protein and
 // nothing survived a refresh.
-const html = fs.readFileSync('index.html', 'utf8');
+const html = fs.readFileSync('js/app-main.js', 'utf8');
 function extract(startMarker, endMarker) {
   const start = html.indexOf(startMarker);
   const end = html.indexOf(endMarker, start);

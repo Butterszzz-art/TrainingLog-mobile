@@ -7,7 +7,7 @@ const { JSDOM } = require('jsdom');
 // calculate targets" on Profile). Picking a goal used to calculate only when
 // the choice changed, so new body stats with the same goal never applied.
 describe('calculateTargetsNow', () => {
-  const html = fs.readFileSync('index.html', 'utf8');
+  const html = fs.readFileSync('js/app-main.js', 'utf8');
   const code = html.slice(html.indexOf('function calculateTargetsNow()'), html.indexOf('function getMacroTargetValues()'));
   const presetStart = html.indexOf('const presetMap = {');
   const presetCode = html.slice(presetStart, html.indexOf('};', presetStart) + 2);

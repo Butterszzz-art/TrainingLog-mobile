@@ -11,7 +11,7 @@ const { JSDOM } = require('jsdom');
 // static " / ... kcal" markup supply the rest of the sentence exactly once.
 describe('_updateSliderDisplay', () => {
   function loadUpdateSliderDisplay(context) {
-    const html = fs.readFileSync('index.html', 'utf8');
+    const html = fs.readFileSync('js/app-main.js', 'utf8');
     const start = html.indexOf('function _updateSliderDisplay()');
     const end = html.indexOf('function saveSliderMacros', start);
     const code = html.slice(start, end);

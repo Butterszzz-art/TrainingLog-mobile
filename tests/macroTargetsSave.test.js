@@ -5,7 +5,7 @@ const vm = require('vm');
 // - the server returns Airtable-shaped keys (Calories/Protein/...), which were
 //   written straight into localStorage over the user's lowercase targets;
 // - "Macro targets saved!" was shown even when the request failed.
-const html = fs.readFileSync('index.html', 'utf8');
+const html = fs.readFileSync('js/app-main.js', 'utf8');
 function extract(startMarker, endMarker) {
   const start = html.indexOf(startMarker);
   const end = html.indexOf(endMarker, start);
