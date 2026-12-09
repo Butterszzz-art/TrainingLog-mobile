@@ -1,6 +1,24 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+  <script>
+    // Startup timing (docs/perf-baseline.md). Must stay the first thing in
+    // <head>: __pcMark(name) records a performance mark once per name; with
+    // localStorage pcPerfDebug = '1' it also logs "[perf] name: Xms" (ms
+    // since navigation start). Settings shows them under "Startup timings".
+    window.__pcT0 = performance.now();
+    window.__pcMarks = [];
+    window.__pcMark = function (name) {
+      var marks = window.__pcMarks;
+      for (var i = 0; i < marks.length; i++) if (marks[i].name === name) return;
+      var t = performance.now();
+      marks.push({ name: name, t: t });
+      try { performance.mark(name); } catch (e) {}
+      try {
+        if (localStorage.getItem('pcPerfDebug') === '1') console.log('[perf] ' + name + ': ' + Math.round(t) + 'ms');
+      } catch (e) {}
+    };
+  </script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Pocket Coach</title>
@@ -376,6 +394,10 @@
   // The native splash stays up (launchAutoHide: false in capacitor.config.json)
   // until the opening screen above has actually painted, then fades straight
   // into it, so there's no blank frame between the two.
+  // Startup timing: the opening screen's first painted frame.
+  requestAnimationFrame(function () {
+    requestAnimationFrame(function () { window.__pcMark('shell-painted'); });
+  });
   (function () {
     var cap = window.Capacitor;
     if (!cap || !cap.isNativePlatform || !cap.isNativePlatform()) return;
@@ -4162,6 +4184,9 @@
   <div id="yourCoachSection" class="your-coach" hidden></div>
   <!-- Shown only while the app wears a coach's brand (src/js/coach-brand.js). -->
   <p id="coachBrandPowered" class="cb-powered" hidden>Powered by Pocket Coach</p>
+  <!-- Startup timings: only with localStorage pcPerfDebug = '1'
+       (js/perf-timings.js, docs/perf-baseline.md). -->
+  <div id="perfTimingsRow" class="pod perf-timings" hidden></div>
 
   </div> <!-- #settingsTab -->
 
@@ -4855,6 +4880,7 @@
 </div>
 
 <script src="js/app-inline-4.js"></script>
+<script src="js/perf-timings.js"></script>
 
 <style>
 @keyframes pag-pulse {

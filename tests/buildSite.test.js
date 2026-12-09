@@ -15,7 +15,7 @@ afterAll(() => fs.rmSync(out, { recursive: true, force: true }));
 
 test('ships the app and every web-only page', () => {
   for (const rel of ['index.html', 'js/app-main.js', 'js/app-inline-2.js', 'js/app-inline-3.js',
-    'js/app-inline-4.js', 'sw.js', 'manifest.json', 'config.js', 'coach/index.html', 'intake/index.html',
+    'js/app-inline-4.js', 'js/perf-timings.js', 'sw.js', 'manifest.json', 'config.js', 'coach/index.html', 'intake/index.html',
     'invite/index.html', 'pricing.html', 'payment-success.html', 'privacy.html', 'terms.html',
     'delete-account.html', 'support.html', '.well-known/apple-app-site-association', 'googleb5d7a5969f2ff1db.html']) {
     expect([rel, has(rel)]).toEqual([rel, true]);

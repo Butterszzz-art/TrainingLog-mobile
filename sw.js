@@ -21,6 +21,7 @@ const APP_SHELL = [
   '/js/app-main.js',
   '/js/app-inline-3.js',
   '/js/app-inline-4.js',
+  '/js/perf-timings.js', // Settings → Startup timings (pcPerfDebug=1)
   // CSS modules
   '/css/tokens.css',
   '/css/base.css',

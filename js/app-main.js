@@ -14902,6 +14902,7 @@ async function fetchDailyLogs(username) {
 
   if (savedUser) {
     setCurrentUser(savedUser);
+    if (window.__pcMark) window.__pcMark('auth-restored');
     // BUGFIX: null-safe — #userDisplay may not exist in the current DOM
     const userDisplayEl = document.getElementById("userDisplay");
     if (userDisplayEl) userDisplayEl.textContent = savedUser;
@@ -15010,6 +15011,7 @@ async function fetchDailyLogs(username) {
   if (savedUser && typeof loadUserPlan === 'function') loadUserPlan();
 
   // Home is rendered — let the launch loading screen finish (no-op otherwise)
+  if (window.__pcMark) window.__pcMark('home-rendered');
   if (typeof window._markAppReady === 'function') window._markAppReady();
 
 }); // closing DOMContentLoaded
@@ -17709,3 +17711,5 @@ function renderCaffeinePod() {
 
 window.renderCaffeinePod = renderCaffeinePod;
 
+// Startup timing: the main app script has finished running.
+if (window.__pcMark) window.__pcMark('app-main-end');
