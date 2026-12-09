@@ -4,7 +4,7 @@ const vm = require('vm');
 // A coach's macro plan by day type (stored by client-coaching.js under
 // coachNutritionAssignments_v1) drives the Macros tab: the weekly pattern
 // picks today's day type unless the athlete picked one by hand today.
-const html = fs.readFileSync('index.html', 'utf8');
+const html = fs.readFileSync('js/app-main.js', 'utf8');
 function extract(startMarker, endMarker) {
   const start = html.indexOf(startMarker);
   const end = html.indexOf(endMarker, start);

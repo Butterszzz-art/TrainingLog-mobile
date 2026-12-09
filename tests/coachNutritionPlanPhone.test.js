@@ -40,7 +40,7 @@ describe('coachMacroEntry with a nutrition plan', () => {
 });
 
 describe('getAssignedNutritionPlan (index.html) on plan weeks', () => {
-  const html = fs.readFileSync('index.html', 'utf8');
+  const html = fs.readFileSync('js/app-main.js', 'utf8');
   const start = html.indexOf('function getAssignedNutritionPlan(');
   const end = html.indexOf('function getAssignedNutritionTargetsForCurrentDay(', start);
   const entry = coachMacroEntry({ assignments: asn(), plan: null, planLoaded: true, activeUids: active, current: null, PlanToday: T, NutritionPlan: NP, now: 1 });
@@ -115,7 +115,7 @@ describe('training / rest split on the phone', () => {
   const assignments = [{ coachUid: 'c1', coachUsername: 'arman', nutritionPlan: split, updatedAt: '2027-01-01T00:00:00Z' }];
   const entry = coachMacroEntry({ assignments, plan: null, planLoaded: true, activeUids: active, current: null, PlanToday: T, NutritionPlan: NP, now: 1 });
 
-  const html = fs.readFileSync('index.html', 'utf8');
+  const html = fs.readFileSync('js/app-main.js', 'utf8');
   const start = html.indexOf('function getAssignedNutritionPlan(');
   const end = html.indexOf('const COACH_MACRO_DAY_LABELS', start);
   const settings = { dayType: 'training' };

@@ -5,7 +5,7 @@
    Version bump to force cache refresh on each deploy.
    ============================================================= */
 
-const CACHE_VERSION = 'pocket-coach-v114';
+const CACHE_VERSION = 'pocket-coach-v115';
 const CACHE_STATIC  = `${CACHE_VERSION}-static`;
 const CACHE_API     = `${CACHE_VERSION}-api`;
 
@@ -15,6 +15,13 @@ const APP_SHELL = [
   '/style.css',
   '/ProgramTab.css',
   '/offline.js',
+  // The app's main code and the larger blocks that used to sit inline in
+  // index.html (moved out unchanged; same order, same position)
+  '/js/app-inline-2.js',
+  '/js/app-main.js',
+  '/js/app-inline-3.js',
+  '/js/app-inline-4.js',
+  '/js/perf-timings.js', // Settings → Startup timings (pcPerfDebug=1)
   // CSS modules
   '/css/tokens.css',
   '/css/base.css',

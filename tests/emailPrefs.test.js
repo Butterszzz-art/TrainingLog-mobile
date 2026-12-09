@@ -78,10 +78,11 @@ test('signed out: no request, a hint instead', async () => {
 
 test('signup sends the optional marketing consent (unticked by default)', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const appMain = fs.readFileSync(path.join(__dirname, '..', 'js', 'app-main.js'), 'utf8');
   for (const id of ['signupMarketingConsent', 'appleMarketingConsent']) {
     const tag = html.match(new RegExp(`<input[^>]*id="${id}"[^>]*>`));
     expect(tag).not.toBeNull();
     expect(tag[0]).not.toMatch(/checked/);
-    expect(html).toContain(`marketingEmails: !!document.getElementById('${id}')?.checked`);
+    expect(appMain).toContain(`marketingEmails: !!document.getElementById('${id}')?.checked`);
   }
 });

@@ -6,13 +6,15 @@
 const fs = require('fs');
 const vm = require('vm');
 
+// Markup lives in index.html; the app's code in js/app-main.js.
 const html = fs.readFileSync('index.html', 'utf8');
+const appMain = fs.readFileSync('js/app-main.js', 'utf8');
 
-function extract(start, end) {
-  const i = html.indexOf(start);
-  const j = html.indexOf(end, i + start.length);
+function extract(start, end, src = appMain) {
+  const i = src.indexOf(start);
+  const j = src.indexOf(end, i + start.length);
   if (i < 0 || j < 0) throw new Error(`markers not found: ${start}`);
-  return html.slice(i, j);
+  return src.slice(i, j);
 }
 
 function settingsFor(training, rest) {
@@ -30,7 +32,7 @@ function settingsFor(training, rest) {
 }
 
 test('the Rest day chip sits next to Training day', () => {
-  const block = extract('id="trainingDayCard"', 'id="refeedDayCard"');
+  const block = extract('id="trainingDayCard"', 'id="refeedDayCard"', html);
   expect(block).toMatch(/id="restDayToggle"/);
   expect(block).toMatch(/>Rest day</);
 });

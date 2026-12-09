@@ -4,7 +4,7 @@ const { JSDOM } = require('jsdom');
 
 describe('addLogEntry', () => {
   function loadAddLogEntry(context) {
-    const html = fs.readFileSync('index.html', 'utf8');
+    const html = fs.readFileSync('js/app-main.js', 'utf8');
     const start = html.indexOf('function addLogEntry()');
     const end = html.indexOf('function renderWorkouts', start);
     const code = html.slice(start, end);

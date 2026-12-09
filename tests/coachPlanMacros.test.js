@@ -6,7 +6,7 @@ const T = require('../src/js/plan-today');
 // client-coaching.js) drive the Macros tab: the plan's training weekdays pick
 // training vs rest day, and the phase switches on its start date.
 const plan = require('./fixtures/plan-v2-published.json');
-const html = fs.readFileSync('index.html', 'utf8');
+const html = fs.readFileSync('js/app-main.js', 'utf8');
 function extract(startMarker, endMarker) {
   const start = html.indexOf(startMarker);
   const end = html.indexOf(endMarker, start);
