@@ -12318,7 +12318,7 @@ function renderCardio() {
   if (legacyBody) {
     legacyBody.innerHTML = '';
     log.forEach((entry, index) => {
-      legacyBody.innerHTML += `<tr><td>${entry.date}</td><td>${entry.type}</td><td>${entry.duration}</td><td>${entry.distance || '-'}</td><td>${entry.calories || '-'}</td><td>${entry.notes || ''}</td><td><button onclick="removeCardioEntry(${index})" class="remove-btn" aria-label="Remove cardio entry"><span class="ui-icon">${ICONS.x}</span></button></td></tr>`;
+      legacyBody.innerHTML += `<tr><td>${_esc(entry.date)}</td><td>${_esc(entry.type)}</td><td>${_esc(entry.duration)}</td><td>${_esc(entry.distance || '-')}</td><td>${_esc(entry.calories || '-')}</td><td>${_esc(entry.notes || '')}</td><td><button onclick="removeCardioEntry(${index})" class="remove-btn" aria-label="Remove cardio entry"><span class="ui-icon">${ICONS.x}</span></button></td></tr>`;
     });
   }
 
