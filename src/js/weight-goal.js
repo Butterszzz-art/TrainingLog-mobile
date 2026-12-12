@@ -326,7 +326,7 @@
       const text = dir === 'lose' ? `Lose ${diff} ${u}` : dir === 'gain' ? `Gain ${diff} ${u}` : 'Maintain your weight';
       const good = dir === 'lose' ? '↓ down' : dir === 'gain' ? '↑ up' : '≈ steady';
       const bad = dir === 'lose' ? '↑ up' : dir === 'gain' ? '↓ down' : '↕ drifting';
-      box.innerHTML = `<strong>${text}</strong>
+      box.innerHTML = `<strong>${esc(text)}</strong>
         <span class="wg-swatch wg-swatch--good">${good}</span>
         <span class="wg-swatch wg-swatch--bad">${bad}</span>`;
     }
