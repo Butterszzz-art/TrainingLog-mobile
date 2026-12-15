@@ -37,8 +37,77 @@ function authHeaders() {
   // rewrites this key roughly hourly (Firebase ID tokens expire that
   // often) without notifying this module, so `_token` alone would go
   // stale mid-session.
-  return { Authorization: 'Bearer ' + (localStorage.getItem('token') || _token), 'Content-Type': 'application/json' };
+  const token = localStorage.getItem('token') || _token;
+  // Every request in every coach module builds its headers here, so this is
+  // the one place that sees each token before it goes out.
+  const other = sessionAccountMismatch(token);
+  if (other) showAccountSwitchedGate(other);
+  return { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' };
 }
+
+// ── Shared-session account switches ──────────────────────────
+// The dashboard shares one Firebase session (the 'token' key) with the main
+// app on the same origin. Signing into the app as someone else (e.g. the App
+// Review demo account) silently swaps that token, while '_username' — kept
+// only for display — still shows the coach. Every request then goes out as
+// the other account, the server answers 403 plan.coach_required, and the
+// coach sees an empty workspace as if their data were gone. So: read the
+// username claim from the token itself and stop when it isn't the coach.
+
+// The `username` custom claim of a Firebase ID token (set by the backend at
+// signup), or null if the token can't be read. No signature check is needed:
+// this only decides what to show; the server still verifies every request.
+function tokenUsername(token) {
+  try {
+    const part = String(token || '').split('.')[1];
+    if (!part) return null;
+    const b64 = part.replace(/-/g, '+').replace(/_/g, '/');
+    const json = decodeURIComponent(Array.from(atob(b64 + '='.repeat((4 - b64.length % 4) % 4)),
+      ch => '%' + ch.charCodeAt(0).toString(16).padStart(2, '0')).join(''));
+    const name = JSON.parse(json).username;
+    return typeof name === 'string' && name ? name : null;
+  } catch {
+    return null;
+  }
+}
+
+// The other account's username when `token` belongs to someone other than
+// the coach this page signed in as; null when it matches or can't be told.
+function sessionAccountMismatch(token) {
+  if (!_username || !token) return null;
+  const owner = tokenUsername(token);
+  if (!owner || owner.toLowerCase() === String(_username).toLowerCase()) return null;
+  return owner;
+}
+
+let _accountSwitchShown = false;
+
+function showAccountSwitchedGate(other) {
+  if (_accountSwitchShown) return;
+  _accountSwitchShown = true;
+  const coach = _username;
+  _token = null;
+  document.getElementById('appShell').style.display = 'none';
+  document.getElementById('loginGate').style.display = '';
+  const userEl = document.getElementById('loginUsername');
+  if (userEl && coach) userEl.value = coach;
+  const errorEl = document.getElementById('loginError');
+  if (errorEl) {
+    errorEl.className = 'login-error';
+    errorEl.textContent = 'This browser is now signed in to Pocket Coach as ' + other
+      + ', so your coaching data can\'t load. Sign in again as ' + (coach || 'your coach account')
+      + ' — nothing has been lost.';
+  }
+  document.getElementById('loginPassword')?.focus();
+}
+
+// Another tab (usually the main app) signing in writes a new 'token'; catch
+// it straight away instead of waiting for the next request.
+window.addEventListener('storage', e => {
+  if (e.key !== 'token' || !e.newValue) return;
+  const other = sessionAccountMismatch(e.newValue);
+  if (other && document.getElementById('appShell').style.display !== 'none') showAccountSwitchedGate(other);
+});
 
 // fetch() for the backend's protected routes. A 401 usually means the
 // Firebase token expired before watchTokenRefresh replaced it, so mint a new
@@ -72,6 +141,8 @@ async function checkAuth() {
   const token = await window.firebaseAuth?.currentToken?.().catch(() => null);
   if (token) _token = token;
   else if (window.firebaseAuth?.isAvailable()) _token = null; // no Firebase session left
+  const other = sessionAccountMismatch(_token);
+  if (other) { showAccountSwitchedGate(other); return; }
   if (_token && _username) {
     document.getElementById('loginGate').style.display = 'none';
     document.getElementById('appShell').style.display = '';
@@ -111,6 +182,7 @@ async function doCoachLogin() {
 
     _token = fb.token;
     _username = fb.username || username;
+    _accountSwitchShown = false;
     localStorage.setItem('coachUser', _username);
 
     document.getElementById('loginGate').style.display = 'none';
