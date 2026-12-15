@@ -244,11 +244,14 @@
 
     entry.completedArray[si] = !!completed;
     if (completed) entry.skippedArray[si] = false;
-    // Ticked at another gym: tag the lift like quick log does, so these sets
-    // compare with that gym's and stay out of the usual gym's PRs.
-    if (completed && !entry.sessionCtx && typeof global.getCurrentGymKey === 'function'
-      && global.getCurrentGymKey() !== '' && typeof global.applySessionContext === 'function') {
-      try { global.applySessionContext(entry, { altMachine: false }); } catch { /* tagging is optional */ }
+    // Ticked at another gym or on another machine: tag the lift like quick
+    // log does, so these sets compare with that gym's / machine's and stay
+    // out of the usual PRs.
+    const machineTag = global.Machines && typeof global.Machines.currentTag === 'function'
+      ? global.Machines.currentTag(entry.exercise) : null;
+    if (completed && !entry.sessionCtx && typeof global.applySessionContext === 'function'
+      && (machineTag || (typeof global.getCurrentGymKey === 'function' && global.getCurrentGymKey() !== ''))) {
+      try { global.applySessionContext(entry, machineTag || { altMachine: false }); } catch { /* tagging is optional */ }
     }
     openEffort.delete(`${wi}_${ei}_${si}`);
 

@@ -95,6 +95,8 @@
     // Exercises the lifter created (customExercises.js) and the names
     // they've logged (index.html saveUserExercise). Without these a new
     // device kept the logged sets but forgot the exercise itself.
+    // Saved machines per exercise: brand, settings, main or not (machines.js).
+    { name: 'machines',         key: u => `machines_${u}`,         mode: 'list', idField: 'id' },
     { name: 'customExercises',  key: u => `customExercises_${u}`,  mode: 'list', idField: 'name' },
     { name: 'exercises',        key: u => `exercises_${u}`,        mode: 'list' },
     { name: 'programs',         key: u => `programs_${u}`,         mode: 'list', idField: 'id' },

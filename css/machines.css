@@ -1,0 +1,556 @@
+/* Machines per exercise (src/js/machines.js): the log form chip, the picker
+   and the add / edit sheet. */
+
+.mch-host {
+  margin: 8px 0;
+}
+
+/* Nothing saved yet: the plain pill, "on" when some other machine is picked. */
+.mch-pill.is-on {
+  background: rgba(var(--acc-5fa87e), 0.14);
+  border-color: var(--primary, #5fa87e);
+  color: var(--primary, #5fa87e);
+}
+
+/* ── Chip on the log form ─────────────────────────────────── */
+
+.mch-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border-chip, var(--border-color));
+  background: var(--surface-raised, #161f1a);
+  color: var(--text-color);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mch-chip:hover {
+  border-color: var(--border-hover, var(--text-muted));
+}
+
+.mch-chip-ic {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: rgba(var(--acc-5fa87e), 0.14);
+  color: var(--primary, #5fa87e);
+}
+
+.mch-chip.is-alt .mch-chip-ic {
+  background: rgba(230, 168, 23, 0.12);
+  color: #e6a817;
+}
+
+.mch-chip-t {
+  flex: 1;
+  min-width: 0;
+}
+
+.mch-chip-t b {
+  display: block;
+  font-size: 0.86rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mch-chip-t small {
+  display: block;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mch-chev {
+  color: var(--text-faint, var(--text-muted));
+  font-size: 1.2rem;
+  line-height: 1;
+}
+
+.mch-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-family: var(--font-label, 'Barlow Condensed', sans-serif);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  vertical-align: 1px;
+}
+
+.mch-tag--main {
+  background: rgba(var(--acc-5fa87e), 0.14);
+  color: var(--primary, #5fa87e);
+}
+
+/* ── Sheets ───────────────────────────────────────────────── */
+
+.mch-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.mch-sheet {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 480px;
+  max-height: 88vh;
+  overflow-y: auto;
+  padding: 10px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  border-radius: 22px 22px 0 0;
+  border: 1px solid var(--border-color);
+  border-bottom: none;
+  background: var(--card-bg, #121b17);
+  color: var(--text-color);
+}
+
+.mch-grab {
+  width: 38px;
+  height: 4px;
+  margin: 0 auto 12px;
+  border-radius: 4px;
+  background: var(--border-chip, var(--border-color));
+}
+
+.mch-title {
+  margin: 0 0 2px;
+  font-family: var(--font-display, 'Anton', sans-serif);
+  font-weight: 400;
+  font-size: 1.3rem;
+  letter-spacing: 0.01em;
+}
+
+.mch-sub {
+  margin: 0 0 12px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+/* Picker rows */
+
+.mch-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-bottom: 8px;
+  border-radius: 12px;
+  border: 1px solid var(--border-color);
+  background: var(--surface-raised, #161f1a);
+}
+
+.mch-opt.is-sel {
+  border-color: var(--primary, #5fa87e);
+  background: linear-gradient(0deg, rgba(var(--acc-5fa87e), 0.10), rgba(var(--acc-5fa87e), 0.10)), var(--surface-raised, #161f1a);
+}
+
+.mch-opt-pick {
+  flex: 1;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mch-radio {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border-radius: 50%;
+  border: 2px solid var(--border-chip, var(--border-color));
+}
+
+.mch-opt.is-sel .mch-radio {
+  border-color: var(--primary, #5fa87e);
+  background: var(--primary, #5fa87e);
+  box-shadow: inset 0 0 0 3px var(--surface-raised, #161f1a);
+}
+
+.mch-opt-t b {
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.mch-opt-t small {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.mch-sets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.mch-set {
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border-row, var(--border-color));
+  background: var(--surface-recessed, #0b100e);
+  font-size: 0.7rem;
+  color: var(--text-secondary, var(--text-color));
+}
+
+.mch-set i {
+  margin-right: 4px;
+  font-style: normal;
+  color: var(--text-label, var(--text-muted));
+}
+
+.mch-edit {
+  align-self: center;
+  margin-right: 8px;
+  padding: 6px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.mch-edit:hover { color: var(--text-color); }
+
+.mch-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 6px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px dashed var(--border-chip, var(--border-color));
+  background: transparent;
+  color: var(--text-secondary, var(--text-color));
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mch-add--locked {
+  color: var(--text-muted);
+}
+
+.mch-pro {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(230, 168, 23, 0.14);
+  color: #e6a817;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.mch-limit-note {
+  margin: 8px 0 0;
+  text-align: center;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+/* Add / edit form */
+
+.mch-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mch-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mch-field > span {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-label, 'Barlow Condensed', sans-serif);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-label, var(--text-muted));
+}
+
+.mch-field > span em {
+  font-family: var(--font-body, 'Archivo', sans-serif);
+  font-style: normal;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  color: var(--text-faint, var(--text-muted));
+}
+
+.mch-in {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: var(--surface-recessed, #0b100e);
+  color: var(--text-color);
+  font: inherit;
+  font-size: 0.88rem;
+}
+
+.mch-in:focus {
+  outline: none;
+  border-color: var(--primary, #5fa87e);
+}
+
+.mch-bchips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: -2px;
+}
+
+.mch-bchip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mch-bchip.is-on {
+  background: rgba(var(--acc-5fa87e), 0.14);
+  border-color: var(--primary, #5fa87e);
+  color: var(--primary, #5fa87e);
+}
+
+.mch-kvs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mch-kv {
+  display: grid;
+  grid-template-columns: 1fr 96px 28px;
+  gap: 6px;
+  align-items: center;
+}
+
+.mch-kv-x {
+  border: 0;
+  background: transparent;
+  color: var(--text-faint, var(--text-muted));
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.mch-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border-color);
+  background: var(--surface-raised, #161f1a);
+  cursor: pointer;
+}
+
+.mch-switch-row b {
+  display: block;
+  font-size: 0.84rem;
+}
+
+.mch-switch-row small {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.mch-switch {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  position: relative;
+  width: 40px;
+  height: 23px;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--border-chip, #2a3530);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.mch-switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s;
+}
+
+.mch-switch:checked { background: var(--primary, #5fa87e); }
+.mch-switch:checked::after { transform: translateX(17px); }
+
+.mch-err {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(230, 168, 23, 0.08);
+  border: 1px solid rgba(230, 168, 23, 0.28);
+  color: #e9c46a;
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.mch-err[hidden] { display: none; }
+
+.mch-err-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #e6a817;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.mch-save {
+  padding: 13px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--primary, #5fa87e);
+  color: #06120b;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mch-del,
+.mch-back {
+  padding: 10px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.mch-del { color: var(--danger-text, #d06a78); }
+.mch-back { color: var(--text-muted); }
+
+/* The app's global button / input rules add margins and padding; reset them
+   inside the chip and sheets (class rules above set what's wanted). */
+.mch-host button,
+.mch-sheet button,
+.mch-sheet input {
+  margin: 0;
+  min-height: 0;
+  box-shadow: none;
+}
+
+.mch-sheet .mch-kv-x {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+/* PRs by machine (picker sheet) */
+
+.mch-prs {
+  margin-top: 14px;
+  padding: 12px 14px 4px;
+  border-radius: 14px;
+  border: 1px solid var(--border-color);
+  background: var(--surface-recessed, #0b100e);
+}
+
+.mch-prs-h {
+  margin: 0 0 4px;
+  font-family: var(--font-label, 'Barlow Condensed', sans-serif);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-label, var(--text-muted));
+}
+
+.mch-pr-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-top: 1px solid var(--border-row, var(--border-color));
+}
+
+.mch-pr-row:first-of-type { border-top: 0; }
+
+.mch-pr-name {
+  min-width: 0;
+  font-size: 0.84rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mch-pr-val {
+  flex: none;
+  text-align: right;
+}
+
+.mch-pr-val b {
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.mch-pr-val small {
+  display: block;
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.mch-pr-val--none {
+  font-size: 0.76rem;
+  color: var(--text-faint, var(--text-muted));
+}

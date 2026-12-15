@@ -58,6 +58,7 @@
   <link rel="stylesheet" href="css/onboarding-cover.css">
   <link rel="stylesheet" href="css/tutorial.css">
   <link rel="stylesheet" href="css/next-step-chips.css">
+  <link rel="stylesheet" href="css/machines.css">
   <link rel="stylesheet" href="css/guide.css">
   <link rel="stylesheet" href="css/history-import.css">
   <link rel="stylesheet" href="css/habit.css">
@@ -1363,12 +1364,10 @@
               <input type="checkbox" id="maxedOutToggle" />
               <span>🔒 Maxed Out</span>
             </label>
-            <!-- Different machine than usual — this exercise isn't compared
-                 with normal sessions (session-context.js / progressiveOverload.js) -->
-            <label class="set-opt-pill alt-machine-pill" title="Different machine or equipment than usual — this exercise won't be compared with your normal sessions or count for PRs.">
-              <input type="checkbox" id="altMachineToggle" />
-              <span>🔧 Different machine</span>
-            </label>
+            <!-- Which machine: the usual one, a saved one (brand, settings) or
+                 some other machine. Rendered by src/js/machines.js; with no
+                 machines saved it's the plain "Different machine" pill. -->
+            <div id="machinePicker" class="mch-host"></div>
 
             <!-- Advanced options panel (modern custom toggle) — shared by
                  every row: #goal/#repGoal/#targetRPE/#targetRIR/#entryDate
@@ -4722,6 +4721,7 @@
   <script src="src/js/settings-hero.js"></script>
   <script src="src/js/libraries.js"></script>
   <script src="src/js/session-context.js"></script>
+  <script src="src/js/machines.js"></script>
   <script src="src/js/nav-collapse.js"></script>
   <script src="src/js/app-tour.js"></script>
   <script>

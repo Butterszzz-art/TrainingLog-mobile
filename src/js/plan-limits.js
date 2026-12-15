@@ -7,6 +7,9 @@
 //   History — free accounts see summaries and charts for the last 4 weeks.
 //     Pro sees everything. The data itself is never deleted, so upgrading
 //     shows the full history straight away.
+//   Machines — per exercise, free accounts save their main machine plus one
+//     other machine. Pro saves as many as they like. Machines saved while on
+//     Pro stay usable after a downgrade; only adding more is blocked.
 //
 // "Paid" means window.hasPaidAccess() (Pro, Coach or admin), the same rule
 // the rest of the app uses.
@@ -15,6 +18,7 @@
 
   const FREE_CUSTOM_PROGRAMS = 1;
   const FREE_HISTORY_DAYS = 28;
+  const FREE_OTHER_MACHINES = 1;
 
   function isPaid() {
     return typeof global.hasPaidAccess === 'function' && global.hasPaidAccess() === true;
@@ -47,6 +51,31 @@
     const list = Array.isArray(programs) ? programs : [];
     if (id && list.some(function (p) { return programId(p) === id; })) return true;
     return customProgramCount(list) < FREE_CUSTOM_PROGRAMS;
+  }
+
+  /* ── Machines ─────────────────────────────────────────────── */
+
+  function otherMachineCount(machines) {
+    return (Array.isArray(machines) ? machines : []).filter(function (m) { return m && !m.main; }).length;
+  }
+
+  // Whether `machine` may be saved among `machines` (one exercise's list).
+  // Saving makes `machine` the only main one when it is marked main. Allowed
+  // when paid, when the result stays within the free count, or when it
+  // doesn't add another non-main machine (editing, or a downgraded account
+  // touching machines it already has).
+  function canSaveMachine(machines, machine, paid) {
+    if (paid === undefined ? isPaid() : paid) return true;
+    if (!machine) return false;
+    const list = Array.isArray(machines) ? machines : [];
+    const id = machine.id;
+    const before = otherMachineCount(list);
+    const next = list.filter(function (m) { return m && m.id !== id; }).map(function (m) {
+      return machine.main ? Object.assign({}, m, { main: false }) : m;
+    });
+    next.push(machine);
+    const after = otherMachineCount(next);
+    return after <= FREE_OTHER_MACHINES || after <= before;
   }
 
   /* ── History ──────────────────────────────────────────────── */
@@ -112,6 +141,9 @@
   const api = {
     FREE_CUSTOM_PROGRAMS: FREE_CUSTOM_PROGRAMS,
     FREE_HISTORY_DAYS: FREE_HISTORY_DAYS,
+    FREE_OTHER_MACHINES: FREE_OTHER_MACHINES,
+    otherMachineCount: otherMachineCount,
+    canSaveMachine: canSaveMachine,
     isPaid: isPaid,
     upgrade: upgrade,
     isCustomProgram: isCustomProgram,

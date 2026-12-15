@@ -520,9 +520,9 @@
       || null;
   }
 
-  /** The gym trained at now: '' usual, a gym key, or null (unnamed alt gym). */
-  function _gymKey() {
-    try { return typeof global.getCurrentGymKey === 'function' ? global.getCurrentGymKey() : ''; }
+  /** The gym (and machine) trained at now: '' usual, a key, or null (not comparable). */
+  function _gymKey(exercise) {
+    try { return typeof global.getCurrentGymKey === 'function' ? global.getCurrentGymKey(exercise) : ''; }
     catch { return ''; }
   }
 
@@ -585,7 +585,7 @@
     // Compare like for like, as the "Last time" card does: at another gym
     // today, beating last time there still earns the card. (All-time PRs
     // stay usual-gym only — pr-tracker.js.)
-    const gymKey = _gymKey();
+    const gymKey = _gymKey(exercise);
     const win = _nextWin(user, exercise, history, date, gymKey);
     if (!win) return null;
 

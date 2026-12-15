@@ -2429,7 +2429,7 @@ function appendToSessionEntry(log, newEntry) {
   if (!target || target.templateExerciseId) return null;
   if ((target.unit || 'kg') !== (newEntry.unit || 'kg')) return null;
   const ctxKey = ctx => JSON.stringify({
-    m: !!ctx?.altMachine, g: !!ctx?.altGym, n: String(ctx?.gymName || '').trim().toLowerCase()
+    m: !!ctx?.altMachine, id: ctx?.machineId || '', g: !!ctx?.altGym, n: String(ctx?.gymName || '').trim().toLowerCase()
   });
   if (ctxKey(target.sessionCtx) !== ctxKey(newEntry.sessionCtx)) return null;
 
@@ -2589,7 +2589,9 @@ function addLogEntry() {
   // Tag with Alt Machine / Alt Gym first — the suggestion below and the PR
   // check after save both depend on it.
   if (typeof window.applySessionContext === 'function') {
-    window.applySessionContext(newEntry, { altMachine: !!document.getElementById('altMachineToggle')?.checked });
+    // The machine picked for this exercise (machines.js); null = usual one.
+    const _mTag = window.Machines ? window.Machines.currentTag(exercise) : null;
+    window.applySessionContext(newEntry, _mTag || { altMachine: !!document.getElementById('altMachineToggle')?.checked });
   }
 
   // Today's program / template session when one is loaded (it may sit after
@@ -3486,8 +3488,12 @@ function createExerciseCard(workoutIndex, entryIndex, entry, block = null, rawLo
     const altMark = document.createElement('span');
     altMark.className = 'alt-machine-mark';
     altMark.setAttribute('role', 'img');
-    altMark.setAttribute('aria-label', 'Different machine — not compared with your usual sessions');
-    altMark.title = 'Different machine — not compared with your usual sessions';
+    const _mName = entry.sessionCtx.machineId ? String(entry.sessionCtx.machineName || '').trim() : '';
+    const _mLabel = _mName
+      ? `${_mName} — compared only with its own sessions`
+      : 'Different machine — not compared with your usual sessions';
+    altMark.setAttribute('aria-label', _mLabel);
+    altMark.title = _mLabel;
     altMark.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.8-.6-.6-2.8z"/></svg>';
     titleRow.appendChild(altMark);
   }
@@ -4791,6 +4797,7 @@ function toggleAltMachineEntry(workoutIndex, entryIndex) {
   entries.forEach(e => {
     const ctx = { altMachine: false, altGym: false, gymName: '', ...(e.sessionCtx || {}) };
     ctx.altMachine = turnOn;
+    if (!turnOn) { delete ctx.machineId; delete ctx.machineName; }
     if (ctx.altMachine || ctx.altGym) e.sessionCtx = ctx;
     else delete e.sessionCtx;
     delete e.nextSessionRecommendation;
@@ -5671,8 +5678,8 @@ function getLastExerciseEntry(exerciseName) {
   if (!normalizedName) return null;
 
   const workouts = getOverloadWorkouts();
-  // "Last time" means last time at the gym you're at now.
-  const gymKey = typeof window.getCurrentGymKey === 'function' ? window.getCurrentGymKey() : '';
+  // "Last time" means last time at the gym you're at now, on the same machine.
+  const gymKey = typeof window.getCurrentGymKey === 'function' ? window.getCurrentGymKey(exerciseName) : '';
   if (gymKey === null) return null;
 
   for (let i = workouts.length - 1; i >= 0; i--) {
@@ -5694,7 +5701,7 @@ function getLastWorkoutForExercise(exerciseName) {
   if (!normalizedName) return [];
 
   const workouts = getOverloadWorkouts();
-  const gymKey = typeof window.getCurrentGymKey === 'function' ? window.getCurrentGymKey() : '';
+  const gymKey = typeof window.getCurrentGymKey === 'function' ? window.getCurrentGymKey(exerciseName) : '';
   if (gymKey === null) return [];
 
   for (let i = workouts.length - 1; i >= 0; i--) {
