@@ -5,7 +5,7 @@
    Version bump to force cache refresh on each deploy.
    ============================================================= */
 
-const CACHE_VERSION = 'pocket-coach-v115';
+const CACHE_VERSION = 'pocket-coach-v116';
 const CACHE_STATIC  = `${CACHE_VERSION}-static`;
 const CACHE_API     = `${CACHE_VERSION}-api`;
 
@@ -108,6 +108,7 @@ const APP_SHELL = [
   '/src/js/usual-session.js',
   '/src/js/today-session.js',
   '/src/js/exercise-videos.js',
+  '/src/js/program-move.js',
   '/src/js/today-program.js',
   '/src/js/calendar-sync.js',
   '/src/js/time-budget-core.js',
@@ -179,6 +180,7 @@ const APP_SHELL = [
   '/css/profiles.css',
   '/css/exercise-card.css',
   '/css/session-sheets.css',
+  '/css/program-move.css',
   // Self-hosted third-party libraries and fonts (vendor/README.md)
   '/vendor/fonts/fonts.css',
   // The app's main typefaces (css/tokens.css), so an offline start isn't
