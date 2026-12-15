@@ -11,6 +11,8 @@
  *    templates are offered instead.
  *  - A template picked for today (today-session.js) shows as today's
  *    session when there's no program day today.
+ *  - "Move to another day" next to "Not today" moves today's program
+ *    session to a later day this week (program-move.js), with Undo.
  *  - "Not today" under today's lifts declines the suggestion for the day
  *    (today-session.js declineToday): nothing is preloaded, the program
  *    keeps its schedule, and Undo / "Do it today" / a template brings a
@@ -146,9 +148,23 @@
     return `Week ${d.weekNum}`;
   }
 
-  /** "Not today" link under today's lifts, until lifting starts. */
-  function _declineRow() {
-    return `<div class="tpc-decline"><button type="button" class="tpc-dismiss" data-tpc-decline>Not today</button></div>`;
+  /** "Not today" link under today's lifts, until lifting starts. A program
+   * day also gets "Move to another day" (program-move.js), or "Undo move"
+   * once today's session came from a move made today. */
+  function _declineRow(opts) {
+    const options = opts || {};
+    const decline = '<button type="button" class="tpc-dismiss" data-tpc-decline>Not today</button>';
+    if (!options.moveKey || !window.ProgramMove) return `<div class="tpc-decline">${decline}</div>`;
+    const icon = (typeof ICONS !== 'undefined' && ICONS.calendar) || '';
+    const move = options.undo
+      ? '<button type="button" class="tpc-move" data-tpc-undo-move>Undo move</button>'
+      : `<button type="button" class="tpc-move" data-tpc-move="${options.moveKey}"><span class="ui-icon" aria-hidden="true">${icon}</span>Move to another day</button>`;
+    return `<div class="tpc-actions">${move}${decline}</div>`;
+  }
+
+  /** Today's move (program-move.js) when it was made from today, else null. */
+  function _todayMove(user, todayKey) {
+    return window.ProgramMove ? window.ProgramMove.readUndo(user, todayKey) : null;
   }
 
   /** Today after "Not today": what was skipped, with Undo. */
@@ -179,6 +195,17 @@
           kicker: `Pause week · after ${_weekLabel(schedule, d)}`,
           name: 'Week off',
           sub: d.pauseNote ? _esc(d.pauseNote) : 'Your coach planned a week without training',
+        })}<div class="tpc-body">${_nextUpRow(next, today, ps)}</div></div>`;
+      }
+      const moved = isToday ? _todayMove(user, d.key) : null;
+      if (moved) {
+        const to = schedule.dayFor(ps.parseLocalDate(moved.to));
+        return `<div class="tpc-slide">${_banner({
+          tone: 'muted',
+          kicker: `Rest day · ${_weekLabel(schedule, d)}`,
+          name: 'Rest day',
+          sub: `${_esc(moved.name)} moved to ${window.ProgramMove.FULL[to.abbr] || to.abbr}`,
+          action: '<button type="button" class="tpc-go tpc-go--ghost" data-tpc-undo-move>Undo</button>',
         })}<div class="tpc-body">${_nextUpRow(next, today, ps)}</div></div>`;
       }
       if (isToday) {
@@ -231,7 +258,7 @@
         name: _esc(d.day.name),
         sub,
         action: `<button type="button" class="tpc-go" data-tpc-start>${progress.started ? 'Continue' : 'Start'}</button>`,
-      })}<div class="tpc-body">${_liftRows(stats.exercises, progress)}${progress.started ? '' : _declineRow()}</div></div>`;
+      })}<div class="tpc-body">${_liftRows(stats.exercises, progress)}${progress.started ? '' : _declineRow({ moveKey: d.key, undo: !!_todayMove(user, d.key) })}</div></div>`;
     }
 
     // Future training day
@@ -590,6 +617,25 @@
     return true;
   }
 
+  /** "Move to another day": the sheet (program-move.js), then the card and
+   * Log plan follow. A workout already loaded for today but not started is
+   * taken back out of the log, as "Not today" does. */
+  function moveTodaySession(dateKey) {
+    const pm = window.ProgramMove;
+    const ts = _ts();
+    if (!pm) return false;
+    const day = ts ? ts.getTodaysSession(_user()) : null;
+    return pm.open(dateKey, {
+      onMoved: ({ label }) => {
+        if (day && typeof window.unloadUntouchedSession === 'function') window.unloadUntouchedSession(day);
+        const el = document.getElementById('todayProgramCard');
+        if (el) el._tpcIndex = null;
+        _refreshAll();
+        _toast(`${label}.`);
+      },
+    });
+  }
+
   function _toast(msg, type) { if (typeof window.showToast === 'function') window.showToast(msg, type || 'success'); }
 
   function _wire(el) {
@@ -613,6 +659,16 @@
         return;
       }
       if (t.dataset.tpcGo != null) { _go(el, Number(t.dataset.tpcGo)); return; }
+      if (t.dataset.tpcMove) { moveTodaySession(t.dataset.tpcMove); return; }
+      if (t.hasAttribute('data-tpc-undo-move')) {
+        const rec = window.ProgramMove && window.ProgramMove.undoMove(_user());
+        if (rec) {
+          el._tpcIndex = null;
+          _refreshAll();
+          _toast(`${rec.name} is back on ${rec.from === _ps().localDateKey() ? 'today' : 'its day'}.`);
+        }
+        return;
+      }
       if (t.dataset.tpcSwap) {
         const ps = _ps();
         const schedule = ps && ps.getActiveSchedule(_user());
@@ -699,5 +755,6 @@
   window.startTodayProgramSession = startTodayProgramSession;
   window.makeProgramFromHistory = makeProgramFromHistory;
   window.declineTodaySession = declineTodaySession;
+  window.moveTodaySession = moveTodaySession;
   window.getTodayWorkoutName = getTodayWorkoutName;
 })();

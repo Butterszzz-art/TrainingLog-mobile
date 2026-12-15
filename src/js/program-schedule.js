@@ -328,7 +328,7 @@
       return null;
     }
 
-    return { program, startDate, trainingNums, cycle, nDays, weekCount, timeline, dayFor, weekOf, nextTrainingAfter };
+    return { program, startDate, trainingNums, cycle, nDays, weekCount, timeline, dayFor, dayAt, weekOf, nextTrainingAfter };
   }
 
   /** Schedule for the signed-in user's active program, or null. */
@@ -394,6 +394,116 @@
     dates[target.key] = today.isTraining ? today.trainingIndex : null;
     writeOverrides(u, programId, dates, now);
     return true;
+  }
+
+  // ── Move a session to another day ("Move to another day") ─────────────────
+
+  /** Later days of `fromDate`'s week (to Sunday) a session there can move
+   * to. Pause-week days are left out. */
+  function moveTargets(schedule, fromDate) {
+    if (!schedule) return [];
+    const from = schedule.dayFor(fromDate);
+    return schedule.weekOf(from.date).filter(d => d.date > from.date && !d.pause);
+  }
+
+  /**
+   * What the week looks like if the session on `fromDate` moves to `toDate`
+   * (same week, later day). Pure: nothing is saved.
+   *  - mode 'swap' (default): a rest day takes the session and `fromDate`
+   *    rests; a training day trades sessions with `fromDate`.
+   *  - mode 'push': the session goes on `toDate` and every later session of
+   *    the week moves back one day, in order. Sessions pushed past Sunday
+   *    don't fit and come back as `spill` (they're skipped this week).
+   * Returns null when the move isn't possible, else
+   * { from, to, mode, changes: {dateKey: trainingIndex|null}, week, spill }
+   * where week is the Monday–Sunday list { key, abbr, before, after, changed }
+   * with day objects (or null for rest) before and after.
+   */
+  function planMove(schedule, fromDate, toDate, mode) {
+    if (!schedule) return null;
+    const from = schedule.dayFor(fromDate);
+    const to = schedule.dayFor(toDate);
+    if (!from.isTraining || !from.day) return null;
+    if (!moveTargets(schedule, from.date).some(d => d.key === to.key)) return null;
+    const push = mode === 'push' && to.isTraining;
+
+    const week = schedule.weekOf(from.date);
+    const after = new Map(week.map(d => [d.key, d.isTraining ? d.trainingIndex : null]));
+    const spill = [];
+    if (!push) {
+      after.set(to.key, from.trainingIndex);
+      after.set(from.key, to.isTraining ? to.trainingIndex : null);
+    } else {
+      const range = week.filter(d => d.date >= to.date && !d.pause);
+      const queue = range.filter(d => d.isTraining).map(d => d.trainingIndex);
+      after.set(from.key, null);
+      range.forEach((d, i) => {
+        after.set(d.key, i === 0 ? from.trainingIndex : (queue.length ? queue.shift() : null));
+      });
+      queue.forEach(idx => spill.push(idx));
+    }
+
+    const changes = {};
+    const dayAtIndex = (d, idx) => {
+      if (idx === null) return null;
+      if (d.isTraining && d.trainingIndex === idx) return d.day;
+      const src = week.find(w => w.isTraining && w.trainingIndex === idx);
+      return src ? src.day : (typeof schedule.dayAt === 'function' ? schedule.dayAt(idx) : null);
+    };
+    const rows = week.map(d => {
+      const idx = after.get(d.key);
+      const before = d.isTraining ? d.trainingIndex : null;
+      const changed = idx !== before;
+      if (changed) changes[d.key] = idx;
+      return { key: d.key, abbr: d.abbr, date: d.date, before: d.isTraining ? d.day : null, after: changed ? dayAtIndex(d, idx) : (d.isTraining ? d.day : null), changed };
+    });
+    const spillDays = spill.map(idx => {
+      const src = week.find(d => d.isTraining && d.trainingIndex === idx);
+      return src ? src.day : null;
+    }).filter(Boolean);
+    return { from, to, mode: push ? 'push' : 'swap', changes, week: rows, spill: spillDays };
+  }
+
+  /**
+   * Move the session on `fromDate` to `toDate` (see planMove). Returns
+   * { plan, undo } — undo is the overrides as they were, for restoreMove —
+   * or null when nothing could move.
+   */
+  function moveSession(fromDate, toDate, opts) {
+    const options = opts || {};
+    const u = options.user || currentUser();
+    const schedule = options.schedule || getActiveSchedule(u);
+    const plan = planMove(schedule, fromDate, toDate, options.mode);
+    if (!plan || !Object.keys(plan.changes).length) return null;
+    const programId = schedule.program.id || schedule.program.programId;
+    const before = readOverrides(u, programId);
+    writeOverrides(u, programId, { ...before, ...plan.changes }, options.now || new Date());
+    return { plan, undo: { programId, dates: { ...before } } };
+  }
+
+  /** Put the overrides back as they were before a moveSession. */
+  function restoreMove(undo, opts) {
+    const options = opts || {};
+    const u = options.user || currentUser();
+    if (!undo || !undo.programId || !u || !global.localStorage) return false;
+    global.localStorage.setItem(`programDayOverrides_${u}`, JSON.stringify({ programId: undo.programId, dates: undo.dates || {} }));
+    return true;
+  }
+
+  /** Muscle groups two program days both train, for the "back to back"
+   * heads-up. muscleOf: exercise name → group. */
+  function sharedMuscles(dayA, dayB, muscleOf) {
+    if (!dayA || !dayB || typeof muscleOf !== 'function') return [];
+    const groups = day => {
+      const set = new Set();
+      (day.exercises || []).forEach(ex => {
+        const g = String(muscleOf(ex.name) || '').toLowerCase();
+        if (g && g !== 'other' && g !== 'cardio') set.add(g);
+      });
+      return set;
+    };
+    const a = groups(dayA);
+    return [...groups(dayB)].filter(g => a.has(g));
   }
 
   // ── Progress against today's log ────────────────────────────────────────
@@ -513,6 +623,11 @@
     normalizeActiveRecord,
     readPrograms,
     readOverrides,
+    moveTargets,
+    planMove,
+    moveSession,
+    restoreMove,
+    sharedMuscles,
     createSchedule,
     getActiveSchedule,
     programWeekStart,
