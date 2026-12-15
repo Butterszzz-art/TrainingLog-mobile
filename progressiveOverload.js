@@ -244,8 +244,13 @@ function topSetOf(sets) {
   return pool.reduce((best, s) => (!best || s.weight > best.weight || (s.weight === best.weight && s.reps > best.reps) ? s : best), null);
 }
 
-/** Rep range for a lift: the set range, else "reps first hit at this weight, up to 2 more". */
-function resolveRange(sessions, top) {
+/**
+ * Rep range for a lift: the range planned for the coming session (a coach's
+ * program day), else the logged set range, else "reps first hit at this
+ * weight, up to 2 more".
+ */
+function resolveRange(sessions, top, override) {
+  if (override) return { range: override, isDefault: false };
   const last = sessions[sessions.length - 1];
   if (last.range) return { range: last.range, isDefault: false };
   let base = top.reps;
@@ -301,6 +306,10 @@ function resolveTarget(exercise, workouts, options) {
 /**
  * What to do next session, judged on the top set (BU autoregulation +
  * double progression). Back-offs follow the next top set.
+ * options.repRange ('8-12', [8, 12] or 8): the range planned for the coming
+ * session, e.g. this week's range on a coach's program; it wins over the
+ * range logged last time. A planned range is a hard ceiling: reps never go
+ * past its top, weight goes up instead.
  */
 function suggestNextSession(exercise, workouts = [], options = {}) {
   const t = resolveTarget(exercise, workouts, options);
@@ -315,7 +324,7 @@ function suggestNextSession(exercise, workouts = [], options = {}) {
   const top = topSetOf(last.sets);
   if (!top) return null;
 
-  const { range, isDefault } = resolveRange(sessions, top);
+  const { range, isDefault } = resolveRange(sessions, top, toRange(options.repRange));
   const effort = classifyEffort(top.rir, TARGETS[type]);
   const missed = top.reps < range[0] || last.sets.some(s => s.skipped);
   const stalled = isStalled(sessions);
@@ -327,7 +336,13 @@ function suggestNextSession(exercise, workouts = [], options = {}) {
   let message;
   const u = unit;
 
-  if (last.maxedOut) {
+  if (last.maxedOut && !isDefault && top.reps >= range[1]) {
+    // No more weight to add and the planned range is topped out: more reps
+    // would leave the range, so hold and make it harder another way.
+    strategy = 'maxed-out';
+    next.reps = range[1];
+    message = `Maxed out at the top of ${rangeText(range)} reps — no more weight to add. Hold ${fmt(top.weight)} ${u} × ${range[1]} and switch to a harder variation, slow the lowering, or add a set.`;
+  } else if (last.maxedOut) {
     strategy = 'maxed-out';
     next.reps = top.reps + 1;
     message = 'Marked as maxed out — no more weight to add. Add 1 rep per set instead, or switch to a harder variation.';
@@ -343,7 +358,9 @@ function suggestNextSession(exercise, workouts = [], options = {}) {
   } else if (effort === 'way-easier') {
     strategy = 'increase';
     next.weight = roundTo(top.weight + step, step);
-    message = `Far more than ${TARGETS[type].target} reps left — the weight is too light. Go up to ${fmt(next.weight)} ${u} × ${top.reps}.`;
+    // Heavier, but still inside the planned range.
+    if (!isDefault) next.reps = Math.min(range[1], Math.max(range[0], top.reps));
+    message = `Far more than ${TARGETS[type].target} reps left — the weight is too light. Go up to ${fmt(next.weight)} ${u} × ${next.reps}.`;
   } else if (top.reps >= range[1]) {
     strategy = 'increase';
     next.weight = roundTo(top.weight + step, step);
@@ -373,7 +390,7 @@ function suggestNextSession(exercise, workouts = [], options = {}) {
     // Straight sets move with the top set.
     let reps = s.reps;
     if (strategy === 'increase' && next.reps !== top.reps) reps = range[0];
-    else if (strategy === 'maxed-out') reps = s.reps + 1;
+    else if (strategy === 'maxed-out') reps = isDefault ? s.reps + 1 : Math.min(range[1], s.reps + 1);
     else if (strategy === 'increase-reps' && s.reps < range[1]) reps = s.reps + 1;
     return { reps, weight: Math.max(0, roundTo(s.weight + dW, step)), setType: s.type };
   });
@@ -472,6 +489,11 @@ function suggestNextSet(exercise, workouts = [], options = {}) {
   } else if (effort === 'way-easier') {
     weight = roundTo(lastSet.weight + step, step);
     message = `Plenty left in the tank. Next set: ${fmt(weight)} ${u} × ${rangeText(range)}.`;
+  } else if (session.range && lastSet.reps > range[1]) {
+    // Past the planned range: the next set goes up in weight, not reps.
+    weight = roundTo(lastSet.weight + step, step);
+    reps = range[0];
+    message = `${lastSet.reps} reps is past ${rangeText(range)}. Next set: ${fmt(weight)} ${u} × ${rangeText(range)}.`;
   } else {
     weight = lastSet.weight;
     reps = lastSet.reps;
@@ -486,6 +508,35 @@ function suggestNextSet(exercise, workouts = [], options = {}) {
   return { kind, setType, weight, reps, repRange: range, unit, effort, warn, ...rest, message };
 }
 
+/** '8-12' | [8, 12] | 8 → [lo, hi], or null. */
+function toRange(value) {
+  if (Array.isArray(value)) {
+    const a = finite(value[0]);
+    const b = finite(value.length > 1 ? value[1] : value[0]);
+    if (a > 0 && b > 0) return [Math.min(a, b), Math.max(a, b)];
+    return null;
+  }
+  return parseRepRange({ repRange: value });
+}
+
+/**
+ * The set that beats `last` (the same set last session) without leaving the
+ * rep range: one more rep while there's room, else the next weight step at
+ * the bottom of the range (double progression). Without a range: one more rep.
+ *   opts: { name, unit, repRange }
+ * → { weight, reps, addWeight }
+ */
+function beatLastTarget(last, opts = {}) {
+  const weight = Number(last && last.weight) || 0;
+  const reps = Number(last && last.reps) || 0;
+  const range = toRange(opts.repRange);
+  if (range && weight > 0 && reps >= range[1]) {
+    const step = weightStep(opts.name, opts.unit);
+    return { weight: roundTo(weight + step, step), reps: range[0], addWeight: true };
+  }
+  return { weight, reps: range ? Math.max(range[0], Math.min(range[1], reps + 1)) : reps + 1, addWeight: false };
+}
+
 function getProgressiveOverloadSuggestion(exerciseName, workouts) {
   const next = suggestNextSession(exerciseName, workouts);
   return next ? next.message : null;
@@ -496,7 +547,8 @@ if (typeof module !== 'undefined') {
     getProgressiveOverloadSuggestion, suggestNextSession, suggestNextSet,
     isAltSessionEntry, isComparableEntry, entryGymKey, normalizeGymName,
     liftType, weightStep, setRir, classifyEffort,
-    collectSessions, topSetOf, e1rm, isPlannedSessionWorkout
+    collectSessions, topSetOf, e1rm, isPlannedSessionWorkout,
+    beatLastTarget, toRange
   };
 }
 if (typeof window !== 'undefined') {
@@ -509,4 +561,5 @@ if (typeof window !== 'undefined') {
   window.normalizeGymName = normalizeGymName;
   window.overloadCollectSessions = collectSessions;
   window.overloadTopSetOf = topSetOf;
+  window.overloadBeatLastTarget = beatLastTarget;
 }
