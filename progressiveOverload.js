@@ -6,8 +6,9 @@ function normalizeExerciseName(entry) {
  * Which "gym" an entry's numbers belong to, for comparisons:
  *   ''    — the usual gym (no tag)
  *   'x'   — a saved alt gym, by normalised name
- *   null  — not comparable with anything: a different machine, or an alt
- *           gym with no name
+ *   'x|m:id' — a saved non-main machine (machines.js) at that gym ('' usual)
+ *   null  — not comparable with anything: an unsaved different machine, or
+ *           an alt gym with no name
  *
  * New entries carry their own `sessionCtx`. Older workouts were tagged as a
  * whole via `workout._sessionCtx`, which applies when the entry has no tag.
@@ -16,12 +17,18 @@ function normalizeGymName(name) {
   return String(name || '').trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
+/** Comparison key for a saved machine at a gym ('' usual, null unnamed). */
+function machineCompareKey(gymKey, machineId) {
+  if (gymKey === null || !machineId) return null;
+  return (gymKey || '') + '|m:' + machineId;
+}
+
 function entryGymKey(entry, workout) {
   const ctx = (entry && entry.sessionCtx) || (workout && workout._sessionCtx);
   if (!ctx) return '';
-  if (ctx.altMachine) return null;
-  if (ctx.altGym) return normalizeGymName(ctx.gymName) || null;
-  return '';
+  const gym = ctx.altGym ? (normalizeGymName(ctx.gymName) || null) : '';
+  if (ctx.altMachine) return machineCompareKey(gym, ctx.machineId);
+  return gym;
 }
 
 /** True when an entry's numbers can be compared with sessions at `gymKey`. */
@@ -38,10 +45,13 @@ function isAltSessionEntry(entry, workout) {
   return entryGymKey(entry, workout) !== '';
 }
 
-/** The gym being trained at right now ('' usual, null unnamed alt gym). */
-function currentGymKey() {
+/**
+ * The gym being trained at right now ('' usual, null unnamed alt gym). With
+ * an exercise name, also the machine picked for it (machines.js).
+ */
+function currentGymKey(exerciseName) {
   if (typeof window !== 'undefined' && typeof window.getCurrentGymKey === 'function') {
-    return window.getCurrentGymKey();
+    return window.getCurrentGymKey(exerciseName);
   }
   return '';
 }
@@ -293,7 +303,7 @@ function resolveTarget(exercise, workouts, options) {
   // its own gym; a name alone against the gym being trained at now.
   const gymKey = isEntry
     ? entryGymKey(exercise)
-    : (options.gymKey !== undefined ? options.gymKey : currentGymKey());
+    : (options.gymKey !== undefined ? options.gymKey : currentGymKey(name));
   if (gymKey === null) return null;
   return { name, gymKey, entry: isEntry ? exercise : null };
 }
@@ -494,7 +504,7 @@ function getProgressiveOverloadSuggestion(exerciseName, workouts) {
 if (typeof module !== 'undefined') {
   module.exports = {
     getProgressiveOverloadSuggestion, suggestNextSession, suggestNextSet,
-    isAltSessionEntry, isComparableEntry, entryGymKey, normalizeGymName,
+    isAltSessionEntry, isComparableEntry, entryGymKey, normalizeGymName, machineCompareKey,
     liftType, weightStep, setRir, classifyEffort,
     collectSessions, topSetOf, e1rm, isPlannedSessionWorkout
   };
@@ -507,6 +517,7 @@ if (typeof window !== 'undefined') {
   window.isComparableEntry = isComparableEntry;
   window.entryGymKey = entryGymKey;
   window.normalizeGymName = normalizeGymName;
+  window.machineCompareKey = machineCompareKey;
   window.overloadCollectSessions = collectSessions;
   window.overloadTopSetOf = topSetOf;
 }

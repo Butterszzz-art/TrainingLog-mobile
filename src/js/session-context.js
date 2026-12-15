@@ -241,16 +241,24 @@
     renderSessionContextBar();
   }
 
-  /** The gym being trained at: '' usual, a name key, or null (unnamed). */
-  function getCurrentGymKey() {
+  /**
+   * The gym being trained at: '' usual, a name key, or null (unnamed). Given
+   * an exercise, the key also carries the machine picked for it today
+   * (machines.js), so "last time" and the advice follow that machine.
+   */
+  function getCurrentGymKey(exerciseName) {
     const ctx = getSessionContext();
-    if (!ctx.altGym) return '';
-    return _gymKey(ctx.gymName) || null;
+    const gym = !ctx.altGym ? '' : (_gymKey(ctx.gymName) || null);
+    if (exerciseName && window.Machines && typeof window.Machines.currentCompareKey === 'function') {
+      return window.Machines.currentCompareKey(exerciseName, gym);
+    }
+    return gym;
   }
 
   /**
    * Tag a log entry before it's saved. `opts.altMachine` comes from the log
-   * form. Removes any old tag when nothing applies.
+   * form; `opts.machineId` / `opts.machineName` name a saved machine
+   * (machines.js). Removes any old tag when nothing applies.
    */
   function applySessionContext(entry, opts = {}) {
     if (!entry || typeof entry !== 'object') return entry;
@@ -262,6 +270,10 @@
         altGym:  !!ctx.altGym,
         gymName: ctx.altGym ? String(ctx.gymName || '').trim() : '',
       };
+      if (altMachine && opts.machineId) {
+        entry.sessionCtx.machineId = String(opts.machineId);
+        entry.sessionCtx.machineName = String(opts.machineName || '').slice(0, 80);
+      }
     } else {
       delete entry.sessionCtx;
     }

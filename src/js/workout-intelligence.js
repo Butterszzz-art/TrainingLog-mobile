@@ -61,7 +61,7 @@
     if (!exerciseName || !username) return null;
     const query    = exerciseName.toLowerCase().trim();
     const workouts = _loadWorkouts(username);
-    const gymKey = typeof window.getCurrentGymKey === 'function' ? window.getCurrentGymKey() : '';
+    const gymKey = typeof window.getCurrentGymKey === 'function' ? window.getCurrentGymKey(exerciseName) : '';
     if (gymKey === null) return null;
 
     // Search from newest to oldest
@@ -243,7 +243,7 @@
   function getLastSessionComparison(exerciseName, username, todayKey) {
     const key = String(exerciseName || '').trim().toLowerCase();
     if (!key || !username) return null;
-    const gymKey = typeof window.getCurrentGymKey === 'function' ? window.getCurrentGymKey() : '';
+    const gymKey = typeof window.getCurrentGymKey === 'function' ? window.getCurrentGymKey(exerciseName) : '';
     if (gymKey === null) return null;
     const today = todayKey || _todayKey();
     const workouts = _loadWorkouts(username).filter(w => w && Array.isArray(w.log) && typeof w.date === 'string');
@@ -278,7 +278,8 @@
     let weight = null;
     if (prev.type === 'top-set' && typeof window.suggestNextSet === 'function') {
       try {
-        const gymKey = typeof window.getCurrentGymKey === 'function' ? window.getCurrentGymKey() : '';
+        const gymKey = typeof window.getCurrentGymKey === 'function' ? window.getCurrentGymKey(exerciseName) : '';
+        if (gymKey === null) return null;
         const adv = window.suggestNextSet(exerciseName, _loadWorkouts(username), { date: _todayKey(), gymKey: gymKey || '' });
         if (adv && adv.kind === 'backoff') weight = adv.weight;
       } catch { weight = null; }

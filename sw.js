@@ -5,7 +5,7 @@
    Version bump to force cache refresh on each deploy.
    ============================================================= */
 
-const CACHE_VERSION = 'pocket-coach-v115';
+const CACHE_VERSION = 'pocket-coach-v116';
 const CACHE_STATIC  = `${CACHE_VERSION}-static`;
 const CACHE_API     = `${CACHE_VERSION}-api`;
 
@@ -32,6 +32,7 @@ const APP_SHELL = [
   '/css/onboarding.css',
   '/css/tutorial.css',
   '/css/next-step-chips.css',
+  '/css/machines.css',
   '/css/overload-win.css',
   '/css/guide.css',
   '/css/history-import.css',
@@ -114,6 +115,7 @@ const APP_SHELL = [
   '/src/js/session-efficiency.js',
   '/src/js/performance-mode.js',
   '/src/js/session-context.js',
+  '/src/js/machines.js',
   '/src/js/app-tour.js',
   '/src/js/programs.js',
   '/src/js/workout-archiver.js',

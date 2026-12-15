@@ -485,9 +485,12 @@ function findSourceWorkout(sources, log) {
   return dateMatches === 1 ? dateMatch : null;
 }
 
-/** Summary of a workout's tags → { gym, gymUnnamed, machine:Set(lowercased names) }. */
+/**
+ * Summary of a workout's tags → { gym, gymUnnamed, machine, coach }.
+ * machine: Map(lowercased exercise name → saved machine's name, or '').
+ */
 function workoutTags(workout) {
-  const tags = { gym: '', gymUnnamed: false, machine: new Set(), coach: String(workout?.loggedByCoach || '') };
+  const tags = { gym: '', gymUnnamed: false, machine: new Map(), coach: String(workout?.loggedByCoach || '') };
   (workout?.log || []).forEach(e => {
     const ctx = e?.sessionCtx || workout?._sessionCtx;
     if (!ctx) return;
@@ -496,7 +499,10 @@ function workoutTags(workout) {
       if (name) tags.gym = tags.gym || name;
       else tags.gymUnnamed = true;
     }
-    if (ctx.altMachine) tags.machine.add(String(e.exercise || '').trim().toLowerCase());
+    if (ctx.altMachine) {
+      const key = String(e.exercise || '').trim().toLowerCase();
+      tags.machine.set(key, String(ctx.machineName || '').trim() || tags.machine.get(key) || '');
+    }
   });
   return tags;
 }
@@ -516,7 +522,10 @@ function tagBadgesHtml(tags) {
     out.push(`<span class="hist-tag">${PIN_SVG}${histEsc(tags.gym || 'Other gym')}</span>`);
   }
   if (tags.machine.size) {
-    out.push(`<span class="hist-tag">${WRENCH_SVG}${tags.machine.size} different machine</span>`);
+    const named = [...new Set([...tags.machine.values()].filter(Boolean))];
+    const unnamed = [...tags.machine.values()].filter(v => !v).length;
+    named.forEach(n => out.push(`<span class="hist-tag">${WRENCH_SVG}${histEsc(n)}</span>`));
+    if (unnamed) out.push(`<span class="hist-tag">${WRENCH_SVG}${unnamed} different machine</span>`);
   }
   if (tags.coach) {
     out.push(`<span class="hist-tag">Logged by ${histEsc(tags.coach)}</span>`);
@@ -669,9 +678,9 @@ function tagPodHtml(src, tags) {
   return `<div class="hist-tag-actions hist-tag-actions--quiet"><button type="button" class="hist-tag-link" data-hist-action="gym-set">${PIN_SVG}Done at another gym?</button></div>`;
 }
 
-function machineButtonHtml(on, index) {
+function machineButtonHtml(on, index, label) {
   return on
-    ? `<button type="button" class="hist-machine-btn is-on" data-hist-action="machine" data-ex-index="${index}" aria-pressed="true" title="Different machine — tap to count it normally">${WRENCH_SVG}<span>Different machine</span></button>`
+    ? `<button type="button" class="hist-machine-btn is-on" data-hist-action="machine" data-ex-index="${index}" aria-pressed="true" title="${label ? histEsc(label) : 'Different machine'} — tap to count it normally">${WRENCH_SVG}<span>${label ? histEsc(label) : 'Different machine'}</span></button>`
     : `<button type="button" class="hist-machine-btn" data-hist-action="machine" data-ex-index="${index}" aria-pressed="false" aria-label="Mark as different machine" title="Mark as different machine">${WRENCH_SVG}</button>`;
 }
 
@@ -722,7 +731,7 @@ function renderHistoryDetail(containerEl, log) {
           <h4 class="pod-title mx-h3 history-detail-title">${histEsc(ex?.name || 'Exercise')}</h4>
           <span class="hist-card-end">
             ${vol > 0 ? `<span class="mx-meta">${Math.round(vol).toLocaleString()} kg</span>` : ''}
-            ${src ? machineButtonHtml(tags.machine.has(String(ex?.name || '').trim().toLowerCase()), exIndex) : ''}
+            ${src ? machineButtonHtml(tags.machine.has(String(ex?.name || '').trim().toLowerCase()), exIndex, tags.machine.get(String(ex?.name || '').trim().toLowerCase())) : ''}
           </span>
         </div>
         <div class="history-detail-sets hist-sets">${sets.length ? sets.join('') : '<div class="history-detail-empty mx-meta">No sets recorded.</div>'}</div>
@@ -874,7 +883,9 @@ async function handleTagAction(containerEl, log, button) {
     affected = [ex.name];
     const turnOn = !tags.machine.has(name);
     editSourceWorkout(user, log, (ctx, e) => {
-      if (String(e.exercise || '').trim().toLowerCase() === name) ctx.altMachine = turnOn;
+      if (String(e.exercise || '').trim().toLowerCase() !== name) return;
+      ctx.altMachine = turnOn;
+      if (!turnOn) { delete ctx.machineId; delete ctx.machineName; }
     });
   } else if (action === 'gym-set') {
     const answer = await askGymName(tags.gym);
