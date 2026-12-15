@@ -91,4 +91,36 @@ describe('buildProgramDayLog', () => {
     const log = buildProgramDayLog({ exercises: [{ name: 'Curl', sets: [{ reps: 12 }] }] }, '2026-10-08');
     expect(log[0].weightsArray).toEqual([0]);
   });
+
+  test("carries the coach's rep range onto the entry", () => {
+    const log = buildProgramDayLog({ exercises: [
+      { name: 'Bench Press', sets: [{ reps: 8, repsMax: 12 }, { reps: 8, repsMax: 12 }] },
+      { name: 'Curl', sets: [{ reps: 12 }] },
+      { name: 'Plank', sets: [{ reps: 0 }] },
+    ] }, '2026-10-08');
+    expect(log[0].repRange).toBe('8-12');
+    expect(log[1].repRange).toBe('12');
+    expect(log[2].repRange).toBeUndefined();
+  });
+
+  test("no planned load: prefills next session's advice inside the coach's range", () => {
+    const day = { exercises: [{ name: 'Bench Press', sets: [{ reps: 8, repsMax: 12 }, { reps: 8, repsMax: 12 }] }] };
+    const seen = [];
+    // Last time 100 × 12: advice is more weight at the bottom of the range.
+    const addWeight = buildProgramDayLog(day, '2026-10-08', () => 100, (name, range) => {
+      seen.push(range);
+      return { strategy: 'increase', topSet: { weight: 102.5, reps: 8 }, sets: [] };
+    });
+    expect(seen).toEqual(['8-12']);
+    expect(addWeight[0].weightsArray).toEqual([102.5, 102.5]);
+    expect(addWeight[0].repsArray).toEqual([8, 8]);
+    // Room left in the range: same weight, a rep more (never past 12).
+    const addRep = buildProgramDayLog(day, '2026-10-08', () => 100, () => ({ strategy: 'increase-reps', topSet: { weight: 100, reps: 13 }, sets: [] }));
+    expect(addRep[0].weightsArray).toEqual([100, 100]);
+    expect(addRep[0].repsArray).toEqual([12, 12]);
+    // Planned load wins and keeps the coach's reps.
+    const planned = buildProgramDayLog({ exercises: [{ name: 'Bench Press', sets: [{ reps: 8, repsMax: 12, weight: 90 }] }] }, '2026-10-08', null,
+      () => ({ strategy: 'increase-reps', topSet: { weight: 100, reps: 11 }, sets: [] }));
+    expect(planned[0]).toMatchObject({ weightsArray: [90], repsArray: [8] });
+  });
 });

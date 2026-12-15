@@ -1444,6 +1444,11 @@ select.mp-input { appearance: none; padding-right: 32px; cursor: pointer;
 .pb-panel-title { font-family: var(--font-label); font-size: 12px; font-weight: 700; letter-spacing: 0.11em; text-transform: uppercase; color: var(--text); }
 .pb-panel-note { margin: 0; font-size: 0.8rem; color: var(--text-sec); }
 .pb-panel-note code { font-size: 0.78rem; }
+.pb-rep-preview { display: grid; gap: 6px; }
+.pb-rep-preview-title { font-size: 0.8rem; font-weight: 600; color: var(--text); }
+.pb-rep-preview ul { margin: 0; padding-left: 18px; font-size: 0.8rem; color: var(--text-sec); }
+.pb-rep-preview li.is-rising { color: var(--text); }
+.pb-rep-preview .pb-warn { margin: 0; }
 .pb-panel-acts { display: flex; gap: 14px; align-items: center; }
 .pb-view { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius-pill, 999px); overflow: hidden; margin-left: auto; }
 .pb-view-btn { border: 0; background: transparent; color: var(--text-sec); padding: 6px 14px; cursor: pointer; font-family: var(--font-label); font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }

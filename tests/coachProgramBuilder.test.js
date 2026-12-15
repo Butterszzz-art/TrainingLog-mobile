@@ -245,7 +245,8 @@ test('Volume: chips per muscle, Muscle column, editable MEV/MAV/MRV; MEV block, 
   // No block before W1: the only choices are MEV and keeping W1's sets.
   expect(Array.from($('[data-pp="volume"]').options).map(o => o.value)).toEqual(['mev', 'keep']);
   click($('[data-act="progress-apply"]'));
-  expect($('.pb-msg').textContent).toBe('Filled W1–W4.');
+  // No rep range limit set: the message says how high reps go.
+  expect($('.pb-msg').textContent).toMatch(/^Filled W1–W4\. No rep range limit for compound/);
   // A second mesocycle: +2 sets per muscle, held; a one-row muscle past the cap stops short.
   click($('[data-act="meso-open"]'));
   type($('[data-pp="weeks"]'), '3');
@@ -267,4 +268,42 @@ test('Volume: chips per muscle, Muscle column, editable MEV/MAV/MRV; MEV block, 
   expect([5, 6].map(sets)).toEqual([[6, 7, 6], [6, 7, 6]]);
   expect(p.weeks[6].deload).toBe(true);
   expect([1, 2, 3, 5, 6].map(n => p.weeks[n - 1].days[0].exercises[0].repsMin)).toEqual([6, 7, 8, 6, 7]);
+});
+
+test('Progression spells out the rep range limit and warns when reps would rise forever', () => {
+  const { $, click, type } = setup({
+    schema: 'pocketcoach.program/2', name: 'Limit test',
+    weeks: [{ days: [{ dayId: 'd1', weekday: 1, label: 'Upper', exercises: [
+      { name: 'Bench Press', type: 'compound', sets: 3, repsMin: 8, repsMax: 10, rir: 2 },
+      { name: 'Lateral Raise', type: 'isolation', sets: 3, repsMin: 12, repsMax: 15, rir: 2 },
+    ] }] }],
+  });
+  click($('[data-act="meso-open"]'));
+  type($('[data-pp="weeks"]'), '6');
+  click($('[data-act="meso-create"]'));
+  const preview = () => $('[data-rep-preview]').textContent;
+  // No limits: where the ranges end up, and a warning.
+  expect(preview()).toContain('Bench Press: 8–10 reps (W1) → 12–14 (W5) · no limit');
+  expect(preview()).toContain('Lateral Raise: 12–15 reps (W1) → 16–19 (W5) · no limit');
+  expect($('[data-rep-preview] .pb-warn').textContent).toMatch(/No rep range limit for compound or isolation lifts/);
+  // Limits set: the ranges stop at them and the warning goes.
+  type($('[data-pp="limitCompound"]'), '6-12', false);
+  type($('[data-pp="limitIsolation"]'), '10-15', false);
+  expect(preview()).toContain('Bench Press: 8–10 reps (W1) → 10–12 (W5) · limit 6–12, then reps hold and load goes up');
+  expect(preview()).toContain('Lateral Raise: 12–15 reps (W1) → 12–15 (W5) · limit 10–15');
+  expect($('[data-rep-preview] .pb-warn')).toBeNull();
+});
+
+test('Filling weeks without a limit says how high the reps go', () => {
+  const { $, click, type } = setup({
+    schema: 'pocketcoach.program/2', name: 'Limit test',
+    weeks: [{ days: [{ dayId: 'd1', weekday: 1, label: 'Upper', exercises: [
+      { name: 'Bench Press', type: 'compound', sets: 3, repsMin: 8, repsMax: 10, rir: 2 },
+    ] }] }],
+  });
+  click($('[data-act="meso-open"]'));
+  type($('[data-pp="weeks"]'), '6');
+  click($('[data-act="meso-create"]'));
+  click($('[data-act="progress-apply"]'));
+  expect($('.pb-msg').textContent).toMatch(/No rep range limit for compound: reps reach 12–14 \(Bench Press\) by W5/);
 });

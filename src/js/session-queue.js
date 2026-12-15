@@ -425,19 +425,63 @@
     } catch { return null; }
   }
 
+  /** Next session's advice for a lift (progressiveOverload.js), judged
+   * against the coach's range for this session. */
+  function _suggestFor(name, repRange) {
+    if (typeof global.suggestNextSession !== 'function' || typeof global.getOverloadWorkouts !== 'function') return null;
+    try {
+      const sc = global.SetComplete;
+      const all = global.getOverloadWorkouts();
+      const history = sc && typeof sc.completedWorkouts === 'function' ? sc.completedWorkouts(all) : all;
+      return global.suggestNextSession(name, history, repRange ? { repRange } : {});
+    } catch { return null; }
+  }
+
+  /** The coach's rep range for an exercise: '8-12', '8', or null. */
+  function _plannedRange(first) {
+    const lo = Number(first && first.reps) || 0;
+    const hi = Number(first && first.repsMax) || 0;
+    if (!(lo > 0)) return null;
+    return hi > lo ? `${lo}-${hi}` : String(lo);
+  }
+
   /** Build the template-style log entries for a program day. Planned weight
-   * wins; otherwise last time's top-set weight; otherwise blank (0). */
-  function buildProgramDayLog(day, dateKey, lastWeightFor) {
+   * wins; otherwise next session's progression advice (double progression in
+   * the coach's rep range: a rep more while there's room, else more weight);
+   * otherwise last time's top-set weight; otherwise blank (0). */
+  function buildProgramDayLog(day, dateKey, lastWeightFor, suggestFor) {
     const lookup = typeof lastWeightFor === 'function' ? lastWeightFor : () => null;
+    const advise = typeof suggestFor === 'function' ? suggestFor : () => null;
     return (Array.isArray(day.exercises) ? day.exercises : []).map((ex, exerciseIndex) => {
       const sets = Array.isArray(ex.sets) && ex.sets.length ? ex.sets : [{ reps: 0 }];
       const fallback = lookup(ex.name);
       const rest = Number(sets[0].restSec);
+      const repRange = _plannedRange(sets[0]);
+      const hi = Number(sets[0].repsMax) > Number(sets[0].reps) ? Number(sets[0].repsMax) : Number(sets[0].reps) || 0;
+      const advice = advise(ex.name, repRange);
+      const top = advice && advice.topSet && Number(advice.topSet.weight) > 0 ? advice.topSet : null;
+      const adviceBackoff = advice && Array.isArray(advice.sets) ? advice.sets.find(s => s.setType === 'backoff') : null;
+      const weightFor = (set) => {
+        if (Number(set.weight) > 0) return Number(set.weight);
+        if (top) return set.setType === 'backoff' && adviceBackoff ? adviceBackoff.weight : top.weight;
+        return fallback || 0;
+      };
+      // Reps: the coach's target, raised to the advised reps (never past the
+      // top of the coach's range) when the load came from the advice.
+      const repsFor = (set) => {
+        const planned = Number(set.reps) || 0;
+        if (!top || Number(set.weight) > 0 || set.setType === 'backoff' || advice.strategy === 'deload') return planned;
+        const want = hi > 0 ? Math.min(hi, Number(top.reps) || 0) : Number(top.reps) || 0;
+        return Math.max(planned, want);
+      };
       return {
         exercise: ex.name,
         sets: sets.length,
-        repsArray: sets.map(set => Number(set.reps) || 0),
-        weightsArray: sets.map(set => (Number(set.weight) > 0 ? Number(set.weight) : (fallback || 0))),
+        repsArray: sets.map(repsFor),
+        weightsArray: sets.map(weightFor),
+        // The coach's range rides along so the progression engine judges
+        // this lift against it (not a guessed one) next time.
+        ...(repRange ? { repRange } : {}),
         dropsetArray: sets.map(() => false),
         restPauseArray: sets.map(() => false),
         skippedArray: sets.map(() => false),
@@ -551,7 +595,7 @@
     }
     if (index === -1) {
       const dateKey = _localDateKey();
-      const plannedLog = buildProgramDayLog(day, dateKey, _lastWeightFor);
+      const plannedLog = buildProgramDayLog(day, dateKey, _lastWeightFor, _suggestFor);
       // Already lifting freeform today: load the plan into that workout, so
       // the log and the program are one session, not two.
       const freeform = workouts.findIndex(w => w && w.date === dateKey && !(w.metadata && w.metadata.planned) && Array.isArray(w.log));

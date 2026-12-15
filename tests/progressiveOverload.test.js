@@ -303,3 +303,52 @@ describe('isComparableEntry / entryGymKey', () => {
     expect(isComparableEntry({}, null, null)).toBe(false);
   });
 });
+
+describe('coach rep range is a ceiling (double progression, not endless reps)', () => {
+  const { beatLastTarget } = require('../progressiveOverload');
+
+  test("the coming session's planned range wins over a guessed one", () => {
+    // Nothing logged with a range: the engine would guess 8–10 from the reps.
+    const hist = [day('Bench Press', [[100, 8, 'standard', 2]], {}, '2026-11-01'), day('Bench Press', [[100, 10, 'standard', 2]], {}, '2026-11-04')];
+    expect(suggestNextSession('Bench Press', hist).strategy).toBe('increase');
+    const rec = suggestNextSession('Bench Press', hist, { repRange: '8-12' });
+    expect(rec).toMatchObject({ strategy: 'increase-reps', repRange: [8, 12], repRangeIsDefault: false, topSet: { weight: 100, reps: 11 } });
+  });
+
+  test('top of the coach range → more weight at the bottom of the range', () => {
+    const rec = suggestNextSession('Bench Press', [day('Bench Press', [[100, 12, 'standard', 2], [100, 12, 'standard', 2]])], { repRange: [8, 12] });
+    expect(rec.strategy).toBe('increase');
+    expect(rec.topSet).toEqual({ weight: 102.5, reps: 8 });
+    expect(rec.sets.map(s => s.reps)).toEqual([8, 8]);
+  });
+
+  test('far too easy past the top of the range → heavier, reps pulled back into the range', () => {
+    const rec = suggestNextSession('Bench Press', [day('Bench Press', [[100, 15, 'standard', 5]])], { repRange: '8-12' });
+    expect(rec.topSet).toEqual({ weight: 102.5, reps: 12 });
+  });
+
+  test('maxed out at the top of the coach range → hold reps, harder variation', () => {
+    const rec = suggestNextSession('Leg Press', [day('Leg Press', [[300, 12, 'standard', 2]], { maxedOut: true, repRange: '8-12' })]);
+    expect(rec.strategy).toBe('maxed-out');
+    expect(rec.topSet).toEqual({ weight: 300, reps: 12 });
+    expect(rec.message).toMatch(/harder variation/);
+    // Still room in the range: one more rep, as before.
+    const room = suggestNextSession('Leg Press', [day('Leg Press', [[300, 10, 'standard', 2]], { maxedOut: true, repRange: '8-12' })]);
+    expect(room.topSet.reps).toBe(11);
+  });
+
+  test("beatLastTarget: a rep more inside the range, else the next weight step", () => {
+    expect(beatLastTarget({ weight: 100, reps: 10 }, { name: 'Bench Press', unit: 'kg', repRange: [8, 12] })).toEqual({ weight: 100, reps: 11, addWeight: false });
+    expect(beatLastTarget({ weight: 100, reps: 12 }, { name: 'Bench Press', unit: 'kg', repRange: '8-12' })).toEqual({ weight: 102.5, reps: 8, addWeight: true });
+    expect(beatLastTarget({ weight: 20, reps: 15 }, { name: 'Lateral Raise', unit: 'kg', repRange: '10-15' })).toEqual({ weight: 21, reps: 10, addWeight: true });
+    // No range known: the old "one more rep".
+    expect(beatLastTarget({ weight: 100, reps: 12 }, { name: 'Bench Press' })).toEqual({ weight: 100, reps: 13, addWeight: false });
+  });
+
+  test('in-session: a set past the planned range → next set heavier, not more reps', () => {
+    const D = '2026-11-03';
+    const entry = { exercise: 'Bench Press', unit: 'kg', weightsArray: [100], repsArray: [14], setTypeArray: ['standard'], rirArray: [2], repRange: '8-12' };
+    const rec = suggestNextSet('Bench Press', [{ date: D, log: [entry] }], { date: D });
+    expect(rec).toMatchObject({ weight: 102.5, reps: 8 });
+  });
+});

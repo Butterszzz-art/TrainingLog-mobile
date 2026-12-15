@@ -326,6 +326,34 @@
     return el;
   }
 
+  /**
+   * The rep range the card's "beat" goal stays inside: today's planned range
+   * (a coach's program day carries it), else the one the progression engine
+   * works to from history (logged, or guessed from reps at this weight).
+   */
+  function _cardRepRange(name, username) {
+    const key = name.toLowerCase();
+    const workouts = _loadWorkouts(username).filter(w => w && Array.isArray(w.log) && typeof w.date === 'string');
+    const today = _todayKey();
+    const planned = workouts.filter(w => w.date.slice(0, 10) === today)
+      .flatMap(w => w.log)
+      .find(e => e && (e.exercise || '').trim().toLowerCase() === key && e.repRange);
+    if (planned) return planned.repRange;
+    if (typeof window.suggestNextSession !== 'function') return null;
+    try {
+      const gymKey = typeof window.getCurrentGymKey === 'function' ? window.getCurrentGymKey() : '';
+      const rec = window.suggestNextSession(name, workouts.filter(w => w.date.slice(0, 10) < today), { gymKey: gymKey || '' });
+      return rec && Array.isArray(rec.repRange) ? rec.repRange : null;
+    } catch { return null; }
+  }
+
+  /** Last time's set → the set that beats it inside the range. */
+  function _beatGoal(name, username, last, unit) {
+    const fn = window.overloadBeatLastTarget;
+    if (typeof fn !== 'function') return { weight: last.weight, reps: last.reps + 1, addWeight: false };
+    return fn(last, { name, unit, repRange: _cardRepRange(name, username) });
+  }
+
   function renderLastSessionCard() {
     const el = _ensureLastSessionEl();
     const inputEl = document.getElementById('exercise');
@@ -366,10 +394,13 @@
       ? `${up} of ${Math.min(cmp.today.length, cmp.last.length)} set${Math.min(cmp.today.length, cmp.last.length) === 1 ? '' : 's'} beaten`
       : `${cmp.last.length} set${cmp.last.length === 1 ? '' : 's'} · best ${_fmtNum(best.weight)} × ${_esc(best.reps)}`;
     const nextLast = cmp.last[next];
+    const beat = nextLast && !boMoved ? _beatGoal(name, username, nextLast, unit) : null;
     const goal = boMoved
       ? `<div class="lsc-goal">Set ${next + 1} · back-off: <b>${_fmtNum(bo.weight)} ${_esc(unit)} × ${_esc(bo.reps)}+</b> — from today's ${_fmtNum(bo.top.weight)} ${_esc(unit)} top set (last time ${_fmtNum(nextLast.weight)} × ${_esc(nextLast.reps)})</div>`
       : nextLast
-      ? `<div class="lsc-goal">Set ${next + 1}: beat <b>${_fmtNum(nextLast.weight)} ${_esc(unit)} × ${_esc(nextLast.reps)}</b> — ${_esc(nextLast.reps + 1)} reps, or more weight</div>`
+      ? (beat.addWeight
+        ? `<div class="lsc-goal">Set ${next + 1}: top of the range at <b>${_fmtNum(nextLast.weight)} ${_esc(unit)} × ${_esc(nextLast.reps)}</b> — add weight: <b>${_fmtNum(beat.weight)} ${_esc(unit)} × ${_esc(beat.reps)}</b></div>`
+        : `<div class="lsc-goal">Set ${next + 1}: beat <b>${_fmtNum(nextLast.weight)} ${_esc(unit)} × ${_esc(nextLast.reps)}</b> — ${_esc(beat.reps)} reps, or more weight</div>`)
       : (cmp.today.length >= cmp.last.length ? `<div class="lsc-goal lsc-goal--done">All ${cmp.last.length} sets from last time done${cmp.today.length > cmp.last.length ? ` · +${cmp.today.length - cmp.last.length} extra` : ''}</div>` : '');
 
     el.innerHTML = `
