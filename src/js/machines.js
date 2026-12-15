@@ -137,13 +137,56 @@
     return 'main';
   }
 
+  /**
+   * Best set per machine for an exercise, by estimated 1RM (Epley), from
+   * lifted working sets (no warm-ups or skipped sets).
+   *   'main' — untagged sets at the usual gym (the usual PR track)
+   *   <id>   — sets on that saved machine, at any gym
+   * Unsaved "different machine" sets and alt-gym sets on the main machine
+   * belong to no machine and are left out.
+   * → { [key]: { weight, reps, unit, date, e1rm } }
+   */
+  function bestByMachine(workouts, exercise) {
+    const key = exerciseKey(exercise);
+    const out = {};
+    if (!key) return out;
+    (Array.isArray(workouts) ? workouts : []).forEach(w => {
+      (w && Array.isArray(w.log) ? w.log : []).forEach(e => {
+        if (exerciseKey(e && e.exercise) !== key) return;
+        const ctx = e.sessionCtx || w._sessionCtx || null;
+        let track;
+        if (!ctx || (!ctx.altMachine && !ctx.altGym)) track = 'main';
+        else if (ctx.altMachine && ctx.machineId) track = ctx.machineId;
+        else return;
+        const unit = e.unit === 'lbs' || e.unit === 'lb' ? 'lbs' : 'kg';
+        const reps = Array.isArray(e.repsArray) ? e.repsArray : [];
+        const weights = Array.isArray(e.weightsArray) ? e.weightsArray : [];
+        const types = Array.isArray(e.setTypeArray) ? e.setTypeArray : [];
+        const skipped = Array.isArray(e.skippedArray) ? e.skippedArray : [];
+        reps.forEach((r, i) => {
+          const repsN = Number(r);
+          const weight = Number(weights[i]);
+          if (skipped[i] || /^warm-?up$/.test(String(types[i] || ''))) return;
+          if (!(repsN > 0) || !(weight > 0)) return;
+          const kg = unit === 'lbs' ? weight * 0.45359237 : weight;
+          const e1rm = repsN === 1 ? kg : kg * (1 + repsN / 30);
+          const best = out[track];
+          if (!best || e1rm > best.e1rm + 1e-9) {
+            out[track] = { weight, reps: repsN, unit, date: String(w.date || e.date || '').slice(0, 10), e1rm: Math.round(e1rm * 10) / 10 };
+          }
+        });
+      });
+    });
+    return out;
+  }
+
   function newId() {
     return 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   }
 
   const pure = {
     BRANDS, exerciseKey, machineLabel, settingsText, cleanSettings, forExercise, mainOf,
-    upsert, removeById, compareKey, tagFor, defaultPick,
+    upsert, removeById, compareKey, tagFor, defaultPick, bestByMachine,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = pure;
   if (typeof document === 'undefined') return;
@@ -322,6 +365,47 @@
     if (typeof global.showToast === 'function') global.showToast(msg);
   }
 
+  function _history() {
+    const user = _user();
+    let ws = [];
+    try {
+      ws = typeof global.getOverloadWorkouts === 'function'
+        ? global.getOverloadWorkouts(user)
+        : (JSON.parse(localStorage.getItem(`workouts_${user}`)) || []);
+    } catch { ws = []; }
+    // A loaded program day lays out sets ahead: only ticked ones were lifted.
+    const sc = global.SetComplete;
+    return sc && typeof sc.completedWorkouts === 'function' ? sc.completedWorkouts(ws) : ws;
+  }
+
+  function _fmtDate(ymd) {
+    if (!ymd) return '';
+    const d = new Date(ymd + 'T12:00:00');
+    return isNaN(d) ? ymd : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  }
+
+  /** "PRs by machine": best set on the main machine and each saved one. */
+  function prCardHtml(exercise, items) {
+    if (!items.length) return '';
+    const best = bestByMachine(_history(), exercise);
+    const main = mainOf(items);
+    const rows = [{ key: 'main', label: main ? machineLabel(main) : 'Usual machine', isMain: true }]
+      .concat(items.filter(m => !m.main).map(m => ({ key: m.id, label: machineLabel(m), isMain: false })));
+    const fmtW = w => (Math.round(w * 100) / 100).toString();
+    return `<section class="mch-prs" aria-label="PRs by machine">
+        <h3 class="mch-prs-h">PRs by machine</h3>
+        ${rows.map(r => {
+          const b = best[r.key];
+          return `<div class="mch-pr-row">
+            <span class="mch-pr-name">${esc(r.label)}${r.isMain ? '<span class="mch-tag mch-tag--main">Main</span>' : ''}</span>
+            ${b
+              ? `<span class="mch-pr-val"><b>${fmtW(b.weight)} ${b.unit} × ${b.reps}</b><small>${esc(_fmtDate(b.date))}</small></span>`
+              : '<span class="mch-pr-val mch-pr-val--none">No sets yet</span>'}
+          </div>`;
+        }).join('')}
+      </section>`;
+  }
+
   function openPicker() {
     const exercise = _exerciseName();
     if (!exercise) { _toast('Pick an exercise first'); return; }
@@ -365,7 +449,8 @@
         ${otherRows}
         ${row('other', 'Some other machine', 'Not saved — not compared with anything')}
       </div>
-      ${addBtn}`);
+      ${addBtn}
+      ${prCardHtml(exercise, items)}`);
 
     wrap.addEventListener('click', e => {
       const btn = e.target.closest('[data-mch]');
@@ -530,6 +615,6 @@
 
   global.Machines = Object.assign({}, pure, {
     getAll, list, getPick, setPick, currentTag, currentCompareKey, save, remove,
-    render, openPicker, openEditor, closeSheet,
+    render, openPicker, openEditor, closeSheet, prCardHtml,
   });
 })(typeof window !== 'undefined' ? window : globalThis);

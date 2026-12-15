@@ -120,3 +120,42 @@ describe('free limit', () => {
     expect(PL.canSaveMachine(many, mk('d'), false)).toBe(false);
   });
 });
+
+describe('PRs by machine', () => {
+  const e = (sets, ctx, extra = {}) => ({
+    exercise: 'Chest Press', unit: 'kg',
+    weightsArray: sets.map(s => s[0]), repsArray: sets.map(s => s[1]),
+    setTypeArray: sets.map(s => s[2] || 'standard'),
+    ...(ctx ? { sessionCtx: ctx } : {}), ...extra,
+  });
+  const onB = { altMachine: true, machineId: 'b', machineName: 'Technogym' };
+
+  test('splits the best set by track, by estimated 1RM', () => {
+    const ws = [
+      { date: '2026-12-01', log: [e([[70, 10], [80, 3]])] },        // 93.3 vs 88 → 70×10
+      { date: '2026-12-08', log: [e([[60, 10]], onB)] },
+      { date: '2026-12-10', log: [e([[55, 12]], { ...onB, altGym: true, gymName: 'Hotel' })] },
+    ];
+    const best = M.bestByMachine(ws, 'chest press');
+    expect(best.main).toMatchObject({ weight: 70, reps: 10, date: '2026-12-01' });
+    expect(best.b).toMatchObject({ weight: 60, reps: 10, date: '2026-12-08' });
+  });
+
+  test('leaves out warm-ups, skipped sets, unsaved machines and alt-gym main sets', () => {
+    const ws = [{ date: '2026-12-01', log: [
+      e([[100, 5, 'warmup'], [90, 5]], null, { skippedArray: [false, true] }),
+      e([[200, 5]], { altMachine: true }),
+      e([[150, 5]], { altMachine: false, altGym: true, gymName: 'Hotel' }),
+      e([[50, 5]]),
+      { exercise: 'Leg Press', unit: 'kg', weightsArray: [300], repsArray: [5] },
+    ] }];
+    const best = M.bestByMachine(ws, 'Chest Press');
+    expect(Object.keys(best)).toEqual(['main']);
+    expect(best.main.weight).toBe(50);
+  });
+
+  test('compares lbs and kg sets fairly', () => {
+    const ws = [{ date: '2026-12-01', log: [e([[60, 5]]), { ...e([[150, 5]]), unit: 'lbs' }] }];
+    expect(M.bestByMachine(ws, 'Chest Press').main).toMatchObject({ weight: 150, unit: 'lbs' });
+  });
+});
