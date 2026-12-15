@@ -229,3 +229,24 @@ describe('volume landmarks (MEV / MAV / MRV) and rep-range progression', () => {
     expect(day(3)[3]).toMatchObject({ repsMin: 1, repsMax: null }); // never below 1
   });
 });
+
+describe('repRangePreview', () => {
+  const M = require('../src/js/program-model');
+  const p = { name: 'T', weeks: [{ days: [{ dayId: 'a', label: 'A', exercises: [
+    { name: 'Bench Press', sets: 3, repsMin: 8, repsMax: 10 },
+    { name: 'Lateral Raise', sets: 3, repsMin: 12, repsMax: 15 },
+  ] }] }, 2, 3, 4, 5, 6].map(w => (typeof w === 'number' ? { sameAs: 1 } : w)) };
+
+  test('no limit: the range keeps rising', () => {
+    const pv = M.repRangePreview(p, 1, 6, { repsPerWeek: 1, deloadLast: true });
+    expect(pv.endWeek).toBe(5);
+    expect(pv.compound).toMatchObject({ name: 'Bench Press', start: [8, 10], end: [12, 14], limit: null, rising: true });
+    expect(pv.isolation).toMatchObject({ start: [12, 15], end: [16, 19], rising: true });
+  });
+
+  test('a limit caps the range where progressWeeks does', () => {
+    const pv = M.repRangePreview(p, 1, 6, { repsPerWeek: 1, deloadLast: true, repLimits: { compound: '6-12', isolation: '10-15' } });
+    expect(pv.compound).toMatchObject({ end: [10, 12], limit: { min: 6, max: 12 }, rising: false });
+    expect(pv.isolation).toMatchObject({ end: [12, 15], rising: false });
+  });
+});

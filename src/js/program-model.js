@@ -745,6 +745,44 @@
     return { min, max };
   }
 
+  /**
+   * Where the rep ranges end up over a progression, per exercise type, for
+   * the builder to spell out before the coach fills the weeks: one example
+   * row each for compound and isolation.
+   *   → { endWeek, compound?: { name, start: [lo, hi], end: [lo, hi], limit, rising }, isolation?: … }
+   * `rising`: the range moves up and nothing stops it (no limit). Same
+   * options as progressWeeks (repsPerWeek, repLimits, deloadLast).
+   */
+  function repRangePreview(program, from, to, opts) {
+    const o = opts || {};
+    const clean = readProgram(program);
+    if (!clean) return null;
+    const start = Math.max(1, from);
+    const end = Math.min(to, clean.weeks.length);
+    if (end <= start) return null;
+    const endWeek = o.deloadLast ? end - 1 : end;
+    const grown = progressWeeks(clean, start, end, { repsPerWeek: o.repsPerWeek, repLimits: o.repLimits, deloadLast: o.deloadLast });
+    const rowsOf = (prog, week) => weekDays(prog, week).flatMap(d => d.exercises);
+    const before = rowsOf(clean, start);
+    const after = rowsOf(grown, endWeek);
+    const out = { endWeek };
+    ['compound', 'isolation'].forEach(type => {
+      const i = before.findIndex(e => e.repsMin !== null && (e.type || guessType(e.name)) === type);
+      if (i < 0 || !after[i]) return;
+      const b = before[i];
+      const a = after[i];
+      const limit = repLimit(o.repLimits && o.repLimits[type]);
+      out[type] = {
+        name: b.name,
+        start: [b.repsMin, b.repsMax !== null ? b.repsMax : b.repsMin],
+        end: [a.repsMin, a.repsMax !== null ? a.repsMax : a.repsMin],
+        limit,
+        rising: !limit && (Number(o.repsPerWeek) || 0) > 0 && endWeek > start,
+      };
+    });
+    return out;
+  }
+
   /** Things worth a second look, each pinned to where it is. */
   function validate(program) {
     const warnings = [];
@@ -909,7 +947,7 @@
     SCHEMA, WEEKDAYS, TYPES, LIMITS, MUSCLES, DEFAULT_LANDMARKS, BREAK_REASONS, isBreak, firstTrainingWeek,
     landmarks, volumeZone, muscleSets,
     readProgram, weekDays, stats, validate, copyWeek, toLibrary, toV1Days,
-    blockRuns, weeklySets, progressWeeks, mesocycleSets, repLimit,
+    blockRuns, weeklySets, progressWeeks, mesocycleSets, repLimit, repRangePreview,
     parseQuickEntry, parseReps, parseRir, parseRest, parseDayLabel, parseWeek, parseLoad, parseCell,
     formatRow, formatRest, formatCell, formatLoad, weekdayNumber, guessType,
   };

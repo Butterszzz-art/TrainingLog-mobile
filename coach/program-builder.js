@@ -499,8 +499,8 @@
         + (pn.volume === 'step' ? numField('setsStep', '+ sets / muscle', pn.setsStep, ' min="0" max="10"') : '')
         + numField('setsMax', 'Max sets / exercise', pn.setsMax, ' min="1" max="20"')
         + numField('repsPerWeek', '+ reps / wk', pn.repsPerWeek, ' min="-10" max="10" title="Moves each rep range, e.g. +1: 8-10 → 9-11 → 10-12"')
-        + repLimitField('limitCompound', 'Rep limit · compound', pn.limitCompound, '4-8')
-        + repLimitField('limitIsolation', 'Rep limit · isolation', pn.limitIsolation, '8-15')
+        + repLimitField('limitCompound', 'Rep range limit · compound', pn.limitCompound, '6-10')
+        + repLimitField('limitIsolation', 'Rep range limit · isolation', pn.limitIsolation, '10-15')
         + numField('pctPerWeek', '+ %1RM / wk', pn.pctPerWeek, ' min="-20" max="20" step="0.5"')
         + numField('kgPerWeek', '+ kg / wk', pn.kgPerWeek, ' min="-50" max="50" step="0.25"')
         + '<label class="pb-meta pb-meta--check"><input type="checkbox" data-pp="deloadLast"' + (pn.deloadLast && deloadOk ? ' checked' : '') + (deloadOk ? '' : ' disabled') + '><span>Last week is a deload (½ sets, RIR +2, load −10%)</span></label>'
@@ -508,12 +508,48 @@
         + (pn.volume === 'keep' ? '' : '<p class="pb-panel-note">' + (pn.volume === 'step'
           ? 'Each muscle holds the sets of the block before plus ' + (Number(pn.setsStep) || 0) + ' (never past its MRV)'
           : 'Each muscle holds its MEV') + ' every training week, shared over its exercises (see Volume for the numbers). Rows counted as Other keep their sets.</p>')
+        + '<div class="pb-rep-preview" data-rep-preview>' + repPreviewHtml(pn) + '</div>'
         + '<div class="pb-panel-acts"><button type="button" class="mp-btn" data-act="progress-apply"' + (pn.to > pn.from ? '' : ' disabled') + '>Fill W' + pn.from + '–W' + pn.to + '</button><button type="button" class="pb-link" data-act="panel-close">Cancel</button></div></div>';
     }
 
     // A rep-range barrier: reps rise each week until the top of the range meets it.
     function repLimitField(key, label, value, example) {
-      return '<label class="pb-meta"><span>' + label + '</span><input class="pb-in" data-pp="' + key + '" value="' + esc(value || '') + '" maxlength="9" placeholder="e.g. ' + example + '" title="Reps go up each week until the top of the range reaches this limit, then hold (empty = no limit)"></label>';
+      return '<label class="pb-meta"><span>' + label + '</span><input class="pb-in" data-pp="' + key + '" value="' + esc(value || '') + '" maxlength="9" placeholder="none · e.g. ' + example + '" title="The highest the rep range may go. Reps go up each week until the top of the range reaches this limit, then hold, and the athlete\'s app adds weight instead (empty = no limit)"></label>';
+    }
+
+    const rangeTxt = r => (r[0] === r[1] ? String(r[0]) : r[0] + '–' + r[1]);
+
+    // Where each type's rep range ends up, so the ceiling is plain before
+    // the weeks are filled: athletes never go past the top of the week's
+    // range (their app adds weight there), so this is the most reps asked.
+    function repPreviewHtml(pn) {
+      const from = Math.max(1, Math.round(Number(pn.from) || 1));
+      const to = Math.round(Number(pn.to) || 1);
+      let pv = null;
+      try {
+        pv = M.repRangePreview(state.program, from, to, {
+          repsPerWeek: pn.repsPerWeek, deloadLast: pn.deloadLast && to > from,
+          repLimits: { compound: pn.limitCompound, isolation: pn.limitIsolation },
+        });
+      } catch { pv = null; }
+      if (!pv || (!pv.compound && !pv.isolation)) return '';
+      const line = (label, r) => {
+        if (!r) return '';
+        const moved = r.end[0] !== r.start[0] || r.end[1] !== r.start[1];
+        const cap = r.limit
+          ? 'limit ' + rangeTxt([r.limit.min, r.limit.max]) + (moved || r.end[1] >= r.limit.max ? ', then reps hold and load goes up' : '')
+          : (r.rising ? 'no limit' : 'reps stay put');
+        return '<li' + (r.rising ? ' class="is-rising"' : '') + '><b>' + label + '</b> · ' + esc(r.name) + ': '
+          + rangeTxt(r.start) + ' reps (W' + from + ') → <b>' + rangeTxt(r.end) + '</b> (W' + pv.endWeek + ') · ' + cap + '</li>';
+      };
+      const rising = [pv.compound, pv.isolation].filter(r => r && r.rising);
+      return '<div class="pb-rep-preview-title">Rep range by W' + pv.endWeek + '</div>'
+        + '<ul>' + line('Compound', pv.compound) + line('Isolation', pv.isolation) + '</ul>'
+        + (rising.length
+          ? '<p class="pb-warn">No rep range limit for ' + rising.map(r => (r === pv.compound ? 'compound' : 'isolation')).join(' or ')
+            + ' lifts: reps go up +' + (Number(pn.repsPerWeek) || 0) + ' every week and never stop. Set a limit (e.g. '
+            + (rising[0] === pv.compound ? '6-10' : '10-15') + ') so reps hold at its top and the load goes up instead.</p>'
+          : '<p class="pb-panel-note">The top of each week\'s range is a ceiling for the athlete: once they reach it, their app adds weight and starts again at the bottom of the range.</p>');
     }
 
     function progressPanelFor(run) {
@@ -535,7 +571,7 @@
       if (!el) return;
       const fresh = container.ownerDocument.createElement('div');
       fresh.innerHTML = panelHtml();
-      ['.pb-panel-title', '.pb-panel-note', '.pb-panel-acts .mp-btn'].forEach(sel => {
+      ['.pb-panel-title', '.pb-panel-note', '[data-rep-preview]', '.pb-panel-acts .mp-btn'].forEach(sel => {
         const a = el.querySelector(sel);
         const b = fresh.querySelector(sel);
         if (a && b) { a.innerHTML = b.innerHTML; if ('disabled' in a) a.disabled = b.disabled; }
@@ -828,6 +864,9 @@
       }
       if (t.dataset.pp && state.panel && t.type !== 'checkbox') {
         state.panel[t.dataset.pp] = t.type === 'number' ? numOrNull(t.value) : t.value;
+        // The rep range preview follows as the coach types (limits, + reps / wk, weeks).
+        const live = container.querySelector('[data-rep-preview]');
+        if (live && state.panel.kind === 'progress') live.innerHTML = repPreviewHtml(state.panel);
         return;
       }
       if (t.dataset.pf) {
@@ -1267,8 +1306,17 @@
           deloadLast: pn.deloadLast && to > from, holdSets: held.sets, muscleOf,
           repLimits: { compound: pn.limitCompound, isolation: pn.limitIsolation },
         })));
+        const pv = M.repRangePreview(clean, from, to, {
+          repsPerWeek: pn.repsPerWeek, deloadLast: pn.deloadLast && to > from,
+          repLimits: { compound: pn.limitCompound, isolation: pn.limitIsolation },
+        });
         state.panel = null;
         state.message = 'Filled W' + from + '–W' + to + '.';
+        const rising = pv ? ['compound', 'isolation'].filter(t => pv[t] && pv[t].rising) : [];
+        if (rising.length) {
+          state.message += ' No rep range limit for ' + rising.join(' or ') + ': reps reach '
+            + rising.map(t => rangeTxt(pv[t].end) + ' (' + pv[t].name + ')').join(', ') + ' by W' + pv.endWeek + '. Set a limit under Progression to cap them.';
+        }
         // Muscles the rows could not carry to their target (one exercise at
         // the per-exercise cap): say so, the coach adds an exercise or raises the cap.
         const got = M.muscleSets(state.program, from, muscleOf);
