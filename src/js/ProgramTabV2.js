@@ -1490,7 +1490,8 @@
           ${prog.schedule?.mode === 'async' && Number(prog.schedule.onDays) >= 1 ? `<span class="prog-badge">${esc(`${prog.schedule.onDays} on / ${prog.schedule.offDays} off`)}</span>` : ''}
         </div>
         <div class="prog-card-actions">
-          <button type="button" class="prog-card-load" data-idx="${origIdx}">${phone && progId(prog) ? 'Adjust' : 'Load into Builder'}</button>
+          <button type="button" class="prog-card-load" data-idx="${origIdx}">Load into Builder</button>
+          ${phone && progId(prog) ? `<button type="button" class="prog-card-adjust" data-idx="${origIdx}">${ico('sliders')}<span>Adjust</span></button>` : ''}
           <button type="button" class="prog-card-export" data-idx="${origIdx}" title="Export as PDF">${ico('fileText')}<span>PDF</span></button>
           <button type="button" class="prog-card-del" data-idx="${origIdx}">Delete</button>
         </div>
@@ -1500,8 +1501,10 @@
 
       card.querySelector('.prog-card-export').addEventListener('click', () => exportProgramPDF(prog));
 
+      const adjustBtn = card.querySelector('.prog-card-adjust');
+      if (adjustBtn) adjustBtn.addEventListener('click', () => window.openProgramQuickAdjust(progId(prog)));
+
       card.querySelector('.prog-card-load').addEventListener('click', () => {
-        if (phone && progId(prog)) { window.openProgramQuickAdjust(progId(prog)); return; }
         // Load this program into the draft and switch to builder
         const core = window.programBuilderV2Core;
         if (!core) return;
@@ -1517,6 +1520,7 @@
         }
         const builderContainer = document.getElementById('programBuilderContainer');
         if (builderContainer) builderContainer.__programBuilderMounted = false;
+        phoneMode = 'build';
         showProgramView('build');
         if (typeof window.initProgramBuilder === 'function') window.initProgramBuilder();
       });
@@ -1600,14 +1604,14 @@
   window.initProgramTabV2 = initProgramTabV2;
 
   /* ══════════════════════════════════════════════════════════════
-     PHONE: quick adjust instead of the full wizard
-     On a phone the Build view is "add 2 sets to bench", "less chest
-     this week" on a program you already have (program-quick-adjust.js).
-     New programs come from Generate with AI, Import, the Library or a
-     coach; the full wizard is still one tap away for building from scratch.
+     PHONE: quick adjust next to the full builder
+     The Build view keeps the full wizard on phones too. A Builder /
+     Quick adjust switch above it opens the small panel for "add 2 sets
+     to bench", "less chest this week" on a program you already have
+     (program-quick-adjust.js); My Programs → Adjust jumps straight there.
   ══════════════════════════════════════════════════════════════ */
 
-  let phoneFullBuilder = false; // "Build from scratch" for the rest of this visit
+  let phoneMode = 'build';      // 'build' (full wizard) | 'adjust' (quick adjust)
   let phoneProgramId = null;    // the program picked in the Adjust view
   let phoneUndo = null;         // { id, stores: { key: programBefore } }
 
@@ -1676,17 +1680,10 @@
         </section>
         <div id="pqaHost"></div>` : `
         <section class="pod mx-pod">
-          <div class="mx-empty">No programs yet. Generate one with AI, import one, or pick one from the Library, then adjust it here.</div>
+          <div class="mx-empty">No programs yet. Build one in the Builder, generate one with AI, or pick one from the Library, then fine-tune it here.</div>
         </section>`}
-        <button type="button" class="mx-outline mx-outline--block pqa-full-builder">${ico('pencil')}<span>Build from scratch</span></button>
       </div>`;
 
-    mount.querySelector('.pqa-full-builder').addEventListener('click', () => {
-      phoneFullBuilder = true;
-      mount.innerHTML = '';
-      mount.__pbv2Mounted = false;
-      initProgramTabV2(mount);
-    });
     const select = mount.querySelector('#pqaProgram');
     if (select) select.addEventListener('change', () => { phoneProgramId = select.value; phoneUndo = null; renderPhoneAdjust(mount); });
 
@@ -1718,9 +1715,52 @@
   window.openProgramQuickAdjust = function (id) {
     phoneProgramId = id || phoneProgramId;
     phoneUndo = null;
-    phoneFullBuilder = false;
+    phoneMode = 'adjust';
     window.showProgramView('build');
   };
+
+  // Phone: the Builder / Quick adjust switch above the Build view. The
+  // wizard keeps its own mount (and state) while Quick adjust is showing.
+  function phoneModeBar(container, mount) {
+    let bar = document.getElementById('programPhoneModeBar');
+    let adjust = document.getElementById('programQuickAdjustMount');
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'programPhoneModeBar';
+      bar.className = 'mx-segs pqa-modebar';
+      bar.setAttribute('role', 'group');
+      bar.setAttribute('aria-label', 'Build or adjust');
+      bar.innerHTML = `
+        <button type="button" data-pmode="build">${ico('pencil')}<span>Builder</span></button>
+        <button type="button" data-pmode="adjust">${ico('sliders')}<span>Quick adjust</span></button>`;
+      container.insertBefore(bar, mount);
+      bar.addEventListener('click', e => {
+        const b = e.target.closest('button[data-pmode]');
+        if (!b || b.dataset.pmode === phoneMode) return;
+        phoneMode = b.dataset.pmode;
+        if (phoneMode === 'adjust') phoneUndo = null;
+        window.initProgramBuilder();
+      });
+    }
+    if (!adjust) {
+      adjust = document.createElement('div');
+      adjust.id = 'programQuickAdjustMount';
+      container.insertBefore(adjust, mount.nextSibling);
+    }
+    bar.querySelectorAll('button[data-pmode]').forEach(b => {
+      const on = b.dataset.pmode === phoneMode;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    return { bar, adjust };
+  }
+
+  function hidePhoneModeBar() {
+    const bar = document.getElementById('programPhoneModeBar');
+    const adjust = document.getElementById('programQuickAdjustMount');
+    if (bar) bar.style.display = 'none';
+    if (adjust) { adjust.style.display = 'none'; adjust.innerHTML = ''; }
+  }
 
   // Wire up the entry point called by the tab switcher
   window.initProgramBuilder = function () {
@@ -1732,12 +1772,24 @@
       mount.id = 'programBuilderV2Mount';
       container.appendChild(mount);
     }
-    if (!phoneFullBuilder && window.ProgramQuickAdjust && window.ProgramQuickAdjust.isPhone()) {
-      mount.__pbv2Mounted = false; // so "Build from scratch" mounts the wizard fresh
-      renderPhoneAdjust(mount);
+    const phone = !!(window.ProgramQuickAdjust && window.ProgramQuickAdjust.isPhone());
+    if (!phone) {
+      hidePhoneModeBar();
+      mount.style.display = '';
+      initProgramTabV2(mount);
       return;
     }
-    initProgramTabV2(mount);
+    const { bar, adjust } = phoneModeBar(mount.parentNode, mount);
+    bar.style.display = '';
+    if (phoneMode === 'adjust') {
+      mount.style.display = 'none';
+      adjust.style.display = '';
+      renderPhoneAdjust(adjust);
+    } else {
+      adjust.style.display = 'none';
+      mount.style.display = '';
+      initProgramTabV2(mount);
+    }
   };
 
 })();

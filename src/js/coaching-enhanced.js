@@ -270,45 +270,23 @@ function _isPhone() {
   return !!(window.ProgramQuickAdjust && window.ProgramQuickAdjust.isPhone());
 }
 
-// Phone: no 7-day grid or exercise library — templates, your library, and
-// quick adjust ("add 2 sets to bench", "more chest a week") on the program
-// that's open. Building weeks from scratch stays on the coach dashboard.
+// Phone: the full builder stays, with quick adjust ("add 2 sets to bench",
+// "more chest a week") folded out under the program head, on the program
+// that's open. Library programs save on each quick change.
 let _progUndo = null; // the days before the last quick adjust
+let _progQuickOpen = false; // the Quick adjust fold-out is open
 
-function renderCoachProgramBuilderPhone(container) {
-  container.innerHTML = `
-    <div class="prog-builder-layout prog-builder-layout--phone">
-      <section class="pod mx-pod prog-head">
-        <div class="mx-field prog-canvas-title">
-          <label class="mx-lbl" for="progNameInput">Program name</label>
-          <div class="mx-well mx-well--text"><input type="text" id="progNameInput" value="${_escH(_progState.name)}" placeholder="Program name" maxlength="80" oninput="_progState.name=this.value"></div>
-        </div>
-        <div class="prog-canvas-actions">
-          <button type="button" class="mx-cta prog-save-btn" onclick="saveCoachProgram()"><span>Save to library</span><span class="mx-cta-icon"><span class="ui-icon">${ICONS.check}</span></span></button>
-        </div>
-        <div class="mx-field">
-          <span class="mx-lbl">Start from a template</span>
-          <div class="prog-template-bar">
-            <button type="button" class="prog-template-btn" onclick="applyProgTemplate('bodybuilding')">Bodybuilding</button>
-            <button type="button" class="prog-template-btn" onclick="applyProgTemplate('powerlifting')">Powerlifting</button>
-            <button type="button" class="prog-template-btn" onclick="applyProgTemplate('crossfit')">CrossFit</button>
-          </div>
-        </div>
-      </section>
-
-      <div id="progQuickAdjust"></div>
-
-      <button type="button" class="coach-desktop-link" onclick="window.AppLinks && window.AppLinks.openCoachDashboard()">
-        <span class="ui-icon">${ICONS.share || ''}</span>
-        <span><strong>Build a program from scratch</strong><small>Day-by-day builder on the coach dashboard</small></span>
-      </button>
-
-      <p class="mx-sub prog-assign-bar">Saved programs can be assigned from a client's page (Clients → Open client → Program). The client gets the full plan and a Start button.</p>
-
-      <div id="savedProgsList"><div class="mx-empty">Loading your library…</div></div>
-    </div>`;
-  _renderProgQuickAdjust(true);
-  renderSavedProgramsList();
+function _progQuickAdjustHTML() {
+  if (!_isPhone()) return '';
+  return `
+        <details class="pod mx-pod prog-quick"${_progQuickOpen ? ' open' : ''} ontoggle="_progQuickOpen=this.open">
+          <summary class="prog-quick-sum">
+            <span class="ui-icon">${ICONS.sliders || ICONS.settings || ''}</span>
+            <span><strong>Quick adjust</strong><small>Add or remove sets, weekly volume per muscle</small></span>
+            <span class="ui-icon prog-quick-chev">${ICONS.chevronDown || ''}</span>
+          </summary>
+          <div id="progQuickAdjust"></div>
+        </details>`;
 }
 
 function _renderProgQuickAdjust(resetUndo) {
@@ -329,6 +307,7 @@ function _renderProgQuickAdjust(resetUndo) {
         throw err;
       }
       _progUndo = before;
+      DAYS.forEach(_refreshDayCol); // show the change in the week grid
       if (_progState.id) renderSavedProgramsList();
     },
     undo: async () => {
@@ -342,15 +321,21 @@ function _renderProgQuickAdjust(resetUndo) {
         throw err;
       }
       _progUndo = null;
+      DAYS.forEach(_refreshDayCol);
       if (_progState.id) renderSavedProgramsList();
     },
   });
 }
 
+// A hand edit in the week grid: refresh the quick adjust numbers and drop its
+// Undo (it would put back the week from before the edit).
+function _progGridChanged() {
+  _renderProgQuickAdjust(true);
+}
+
 function renderCoachProgramBuilder() {
   const container = document.getElementById('coachSub_programs');
   if (!container) return;
-  if (_isPhone()) return renderCoachProgramBuilderPhone(container);
 
   container.innerHTML = `
     <div class="prog-builder-layout">
@@ -374,7 +359,7 @@ function renderCoachProgramBuilder() {
             </div>
           </div>
         </section>
-
+${_progQuickAdjustHTML()}
         <section class="pod mx-pod prog-week" aria-label="Weekly plan">
           <div class="pod-row">
             <h4 class="pod-title mx-h3">Week</h4>
@@ -405,6 +390,7 @@ function renderCoachProgramBuilder() {
   _bindDragAndDrop();
   _bindExLibClicks();
   _bindSchemeInputs();
+  _renderProgQuickAdjust(true); // phones only; no-op without its host
   renderSavedProgramsList();
 }
 
@@ -545,6 +531,7 @@ function _bindSchemeInputs() {
     delete ex.repsMax;
     Object.assign(ex, parsed);
     input.value = _formatScheme(ex);
+    _progGridChanged();
   });
   grid._schemeBound = true;
 }
@@ -552,6 +539,7 @@ function _bindSchemeInputs() {
 function _addToDay(day, name) {
   _progState.days[day] = [...(_progState.days[day] || []), { name, sets: DEFAULT_SETS, reps: DEFAULT_REPS }];
   _refreshDayCol(day);
+  _progGridChanged();
 }
 
 function _bindExerciseItemDrag() {
@@ -610,6 +598,7 @@ function _refreshAllDays() {
 window.removeProgExercise = function (day, idx) {
   _progState.days[day].splice(idx, 1);
   _refreshDayCol(day);
+  _progGridChanged();
 };
 
 window.filterExLib = function (q) { _refreshExLib(q); };
@@ -675,7 +664,7 @@ async function renderSavedProgramsList() {
             <span class="mx-row-sub">${DAYS.filter(d => (p.days?.[d] || []).length).join(', ') || 'No days'} · ${p.exerciseCount || 0} exercises</span>
           </div>
           <div class="saved-prog-actions">
-            <button type="button" class="mx-outline" data-prog-load="${_escH(p.id)}">${_isPhone() ? 'Adjust' : 'Edit'}</button>
+            <button type="button" class="mx-outline" data-prog-load="${_escH(p.id)}">Edit</button>
             <button type="button" class="mx-iconbtn mx-iconbtn--ghost" data-prog-delete="${_escH(p.id)}" aria-label="Delete ${_escH(p.name)}"><span class="ui-icon">${ICONS.x}</span></button>
           </div>
         </div>`).join('')}

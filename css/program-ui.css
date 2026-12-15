@@ -353,6 +353,7 @@
 #programTab .prog-card-start:disabled { opacity: 0.6; }
 #programTab .prog-card-actions { display: flex; gap: 8px; margin: 2px 0 0; }
 #programTab .prog-card-load,
+#programTab .prog-card-adjust,
 #programTab .prog-card-export,
 #programTab .prog-card-del,
 #programTab .prog-card-analyse {
@@ -360,6 +361,11 @@
   font-family: var(--font-label); font-size: 12.5px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase;
 }
 #programTab .prog-card-load { flex: 2.4; white-space: nowrap; letter-spacing: 0.06em; border: 0; background: var(--fill-btn-primary-mobile); color: var(--label-on-green); }
+#programTab .prog-card-adjust { flex: 1.4; border: 1px solid var(--border-default); background: rgba(255, 255, 255, 0.038); color: var(--green-90); }
+#programTab .prog-card-adjust .ui-icon { width: 15px; height: 15px; }
+/* Phone: Load + Adjust on the first row, PDF + Delete under them */
+#programTab .prog-card-actions:has(.prog-card-adjust) { flex-wrap: wrap; }
+#programTab .prog-card-actions:has(.prog-card-adjust) > * { flex: 1 1 calc(50% - 4px); }
 #programTab .prog-card-export { flex: 1; border: 1px solid var(--border-default); background: rgba(255, 255, 255, 0.038); color: var(--text-secondary); }
 #programTab .prog-card-del { flex: 1; border: 1px solid var(--border-alert); background: transparent; color: var(--danger-text-mobile); }
 #programTab .prog-card-analyse { width: 100%; border: 1px solid var(--border-default); background: transparent; color: var(--green-90); }
@@ -400,6 +406,9 @@
 }
 
 /* ── Quick adjust (phones): src/js/program-quick-adjust.js ───── */
+.pqa-modebar { display: flex; margin: 12px 12px 0; }
+.pqa-modebar > button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; letter-spacing: 0.06em; }
+.pqa-modebar .ui-icon { width: 15px; height: 15px; }
 .pqa-phone { display: flex; flex-direction: column; gap: 12px; padding: 12px; }
 .pqa { display: flex; flex-direction: column; gap: 14px; }
 .pqa .mx-segs { display: flex; width: 100%; }
@@ -430,4 +439,20 @@
   font-size: 14px; cursor: pointer;
 }
 .pqa-chip strong { color: var(--text-primary); font-variant-numeric: tabular-nums; }
-.prog-builder-layout--phone { display: flex; flex-direction: column; gap: 12px; }
+
+
+/* Coach Programs tab (phones): Quick adjust folds out above the week grid */
+.prog-quick { padding: 0; overflow: hidden; }
+.prog-quick-sum {
+  display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 16px;
+  list-style: none; cursor: pointer; color: var(--text-primary);
+}
+.prog-quick-sum::-webkit-details-marker { display: none; }
+.prog-quick-sum > span:nth-child(2) { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.prog-quick-sum small { font-size: 13px; color: var(--text-tertiary); }
+.prog-quick-sum .ui-icon { width: 18px; height: 18px; color: var(--green-90); }
+.prog-quick-chev { transition: transform 0.2s ease; }
+.prog-quick[open] .prog-quick-chev { transform: rotate(180deg); }
+.prog-quick #progQuickAdjust { display: flex; flex-direction: column; gap: 12px; padding: 0 12px 12px; }
+.prog-quick #progQuickAdjust > .pod { margin: 0; }
+.prog-quick .pqa > .pod-row:first-child { display: none; } /* the summary already says Quick adjust */
