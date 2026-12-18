@@ -117,6 +117,25 @@ describe('sync', () => {
     expect(calls).toHaveLength(0);
   });
 
+  test('a change made while an update is on its way is sent once it lands', async () => {
+    store.tl_workout_timer_v1 = JSON.stringify({ ...timer, startTimeMs: START + 2 });
+    let release;
+    globalThis.Capacitor.nativePromise.mockImplementationOnce(async (plugin, method, opts) => {
+      await new Promise(r => { release = r; });
+      calls.push([method, opts]);
+    });
+    const first = LA.sync();
+    // A rest starts (and the phone locks) before the first update lands.
+    store.tl_rest_timer_v1 = JSON.stringify({ endTimeMs: START + 90000, totalSeconds: 90 });
+    LA.sync();
+    release();
+    await first;
+    await new Promise(r => setTimeout(r, 0));
+    expect(calls).toHaveLength(2);
+    expect(calls[0][1].restEndsAt).toBeNull();
+    expect(calls[1][1].restEndsAt).toBe(START + 90000);
+  });
+
   test('retries after a failed native call', async () => {
     store.tl_workout_timer_v1 = JSON.stringify({ ...timer, startTimeMs: START + 1 });
     globalThis.Capacitor.nativePromise

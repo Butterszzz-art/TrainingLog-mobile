@@ -224,7 +224,7 @@ private struct MainClock: View {
         Group {
             if let held = state.restPausedRemaining {
                 Text(formatSeconds(held))
-            } else if let range = state.restRange, !isStale {
+            } else if let range = state.restRange, !isRestOver(state, isStale) {
                 Text(timerInterval: range, countsDown: true)
             } else if state.restRange != nil {
                 OvertimeClock(state: state)
@@ -243,7 +243,7 @@ private struct RestBar: View {
     let isStale: Bool
 
     var body: some View {
-        if let range = state.restRange, !isStale {
+        if let range = state.restRange, !isRestOver(state, isStale) {
             ProgressView(timerInterval: range, countsDown: true) {
                 EmptyView()
             } currentValueLabel: {
@@ -263,28 +263,29 @@ private struct RestBar: View {
     }
 }
 
-/// The rest ran out and nothing has updated the activity since. The
-/// activity goes stale at restEndsAt (WorkoutActivityPlugin), so iOS
-/// redraws it in this state without the app running.
+/// The rest ran out. The activity goes stale at restEndsAt and the app
+/// pushes a "rest over" update when it can (WorkoutActivityPlugin), but
+/// iOS doesn't promise to redraw at the stale date, so any redraw after
+/// the end time also counts (see ContentState.isRestOver).
 private func isRestOver(_ state: WorkoutActivityAttributes.ContentState, _ isStale: Bool) -> Bool {
-    isStale && state.restRange != nil
+    state.isRestOver(isStale: isStale)
 }
 
 private func phaseLabel(_ state: WorkoutActivityAttributes.ContentState, _ isStale: Bool) -> String {
     if state.restPausedRemaining != nil { return "Rest paused" }
-    if state.restRange != nil { return isStale ? "Rest over" : "Resting" }
+    if state.restRange != nil { return isRestOver(state, isStale) ? "Rest over" : "Resting" }
     return "Workout"
 }
 
 private func phaseIcon(_ state: WorkoutActivityAttributes.ContentState, _ isStale: Bool) -> String {
     if state.restPausedRemaining != nil { return "pause.circle.fill" }
-    if state.restRange != nil { return isStale ? "bolt.fill" : "timer" }
+    if state.restRange != nil { return isRestOver(state, isStale) ? "bolt.fill" : "timer" }
     return "dumbbell.fill"
 }
 
 private func clockCaption(_ state: WorkoutActivityAttributes.ContentState, _ isStale: Bool) -> String {
     if state.restPausedRemaining != nil { return "paused" }
-    if state.restRange != nil { return isStale ? "next set" : "rest left" }
+    if state.restRange != nil { return isRestOver(state, isStale) ? "next set" : "rest left" }
     return "workout time"
 }
 
