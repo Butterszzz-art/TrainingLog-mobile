@@ -3,6 +3,24 @@
 Target: **EU first** (plus the rest of the world), **iPhone and iPad**.
 What's done in code, and what still has to happen outside it. Work top to bottom.
 
+## Rejection of 1.0 (32), December 18, 2026: what to fix
+
+- **2.1(a) Sign in with Apple showed an error.** The Apple provider isn't set up
+  in Firebase (Firebase answers `OPERATION_NOT_ALLOWED: identity provider
+  configuration is not found`). Firebase Console → Authentication → Sign-in
+  method → Add new provider → **Apple** → Enable → Save. Also check that the App ID
+  `org.pocketcoachcoms.app` has **Sign in with Apple** ticked at
+  developer.apple.com. Then test on a TestFlight build before resubmitting.
+- **3.1.1 Promo codes unlock Pro.** Fixed in code: the iPhone/iPad app no
+  longer shows the coach-code field (Settings › Account, onboarding's "Have a
+  coach?"), the "get Pro from your coach" wording or the referral free-months
+  badge. Clients enter coach codes on the website or Android. Pro they already
+  have from a coach keeps working on iOS.
+- **2.1(b) IAP products not submitted.** In App Store Connect, finish the four
+  subscriptions (step 7 below, each with a review screenshot), then attach them
+  to the new version under **In-App Purchases and Subscriptions** before
+  submitting. Upload a new build too: Apple asks for a new binary.
+
 ## Done in code
 
 ### App (this repo, branch `feat/app-store-readiness`)

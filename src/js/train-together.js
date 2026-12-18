@@ -107,7 +107,9 @@
 
   /** The two options as HTML (onboarding renders it inline). */
   function optionsHtml() {
-    return `
+    // No coach code in the iPhone/iPad app (coach-code.js isIosApp, Guideline 3.1.1).
+    const ios = !!(global.CoachCode && global.CoachCode.isIosApp && global.CoachCode.isIosApp());
+    const coach = ios ? '' : `
       <div class="tt-option">
         <div class="tt-option-text">
           <span class="tt-option-title">Have a coach?</span>
@@ -118,7 +120,8 @@
           <button type="button" class="tt-code-btn" data-tt-redeem>Link</button>
         </div>
         <p class="tt-msg" data-tt-msg role="status" hidden></p>
-      </div>
+      </div>`;
+    return `${coach}
       <div class="tt-option">
         <div class="tt-option-text">
           <span class="tt-option-title">Bring a friend</span>
@@ -133,6 +136,11 @@
     const input = host.querySelector('[data-tt-code]');
     const msg = host.querySelector('[data-tt-msg]');
     const btn = host.querySelector('[data-tt-redeem]');
+    if (input && msg && btn) bindCoachCode(input, msg, btn);
+    bindShare(host);
+  }
+
+  function bindCoachCode(input, msg, btn) {
     const say = (text, ok) => {
       msg.textContent = text;
       msg.hidden = !text;
@@ -152,6 +160,9 @@
     };
     btn.addEventListener('click', go);
     input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+  }
+
+  function bindShare(host) {
     host.querySelector('[data-tt-share]').addEventListener('click', async e => {
       const b = e.currentTarget;
       b.disabled = true;

@@ -299,7 +299,7 @@
 
       <!-- Coach Pro codes (src/js/coach-code.js). Athletes enter a coach's
            code for Pro; coaches see and share their own code below. -->
-      <div class="mx-kicker st-kicker">Coach code</div>
+      <div class="mx-kicker st-kicker" id="coachCodeRedeemKicker">Coach code</div>
       <div class="pod st-group">
         <div class="st-block" id="coachCodeRedeem">
           <p class="st-note" id="coachCodeStatus">Got a code from your coach? Enter it to get Pro, included by them.</p>
@@ -315,7 +315,7 @@
         <div class="mx-kicker st-kicker">Your coach code</div>
         <div class="pod st-group">
           <div class="st-block">
-            <p class="st-note">Clients who enter this code under Account join your roster and get Pro while you're on the Coach plan.</p>
+            <p class="st-note" id="coachCodeOwnNote">Clients who enter this code under Account join your roster and get Pro while you're on the Coach plan.</p>
             <div class="referral-link-row">
               <input class="referral-link-input coach-code-input" id="coachCodeOwn" value="" readonly data-no-autosave aria-label="Your coach code">
               <button type="button" class="referral-copy-btn" id="coachCodeCopyBtn">Copy</button>

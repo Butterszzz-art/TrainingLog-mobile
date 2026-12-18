@@ -1063,7 +1063,8 @@ async function loadReferralPanel() {
     if (linkInput && data.referralCode) {
       linkInput.value = window.AppLinks ? window.AppLinks.inviteUrl(data.referralCode) : 'https://pocketcoachcoms.org/#signup?ref=' + data.referralCode;
     }
-    if (badge && data.referralCredits > 0) {
+    var iosApp = !!(window.Capacitor && typeof window.Capacitor.getPlatform === 'function' && window.Capacitor.getPlatform() === 'ios');
+    if (badge && data.referralCredits > 0 && !iosApp) {
       badge.style.display = '';
       badge.innerHTML = '<span class="ui-icon">' + ICONS.gift + '</span> You have <strong>' + data.referralCredits + ' free month' + (data.referralCredits > 1 ? 's' : '') + '</strong> — applied on your next upgrade';
     }

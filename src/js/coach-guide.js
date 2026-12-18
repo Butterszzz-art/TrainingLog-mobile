@@ -134,7 +134,10 @@
   async function shareInvite() {
     const code = await copyCoachCode();
     if (!code) return;
-    const text = `Join me on Pocket Coach: download the app, then enter my coach code ${code} under Settings › Account. You get Pro while I coach you.`;
+    const ios = !!(global.CoachCode && global.CoachCode.isIosApp && global.CoachCode.isIosApp());
+    const text = ios
+      ? `Join me on Pocket Coach. My coach code is ${code}.`
+      : `Join me on Pocket Coach: download the app, then enter my coach code ${code} under Settings › Account. You get Pro while I coach you.`;
     if (global.navigator && typeof global.navigator.share === 'function') {
       try { await global.navigator.share({ title: 'Train with me on Pocket Coach', text }); } catch { /* cancelled */ }
     } else {
