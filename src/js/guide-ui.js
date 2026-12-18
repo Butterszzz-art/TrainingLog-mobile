@@ -74,7 +74,7 @@
     const daysActive = Math.max(0, Math.round((new Date(`${todayStr()}T12:00:00`) - new Date(`${start}T12:00:00`)) / 864e5));
     return {
       workoutDays: days.size,
-      hasProgram: !!localStorage.getItem(`activeProgram_${u}`),
+      hasProgram: !!readJSON(`activeProgram_${u}`, null),
       hasMacroTargets: !!readJSON(`macroTargets_${u}`, null),
       weighIns: weights.length,
       checkIns,

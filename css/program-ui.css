@@ -370,6 +370,15 @@
 #programTab .prog-card-del { flex: 1; border: 1px solid var(--border-alert); background: transparent; color: var(--danger-text-mobile); }
 #programTab .prog-card-analyse { width: 100%; border: 1px solid var(--border-default); background: transparent; color: var(--green-90); }
 #programTab .prog-card-analyse--locked { opacity: 0.6; }
+/* The program Today follows: "Following" badge and a Stop following button */
+#programTab .prog-card--active { border-color: rgba(var(--acc-2f8a63), 0.55); }
+#programTab .prog-badge--active { background: rgba(var(--acc-2f8a63), 0.32); color: var(--text-primary); }
+#programTab .prog-card-stop {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 44px; margin: 0; padding: 0 12px; border-radius: var(--radius-pill); box-shadow: none;
+  border: 1px solid var(--border-default); background: transparent; color: var(--text-secondary);
+  font-family: var(--font-label); font-size: 12.5px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase;
+}
+#programTab .prog-card-stop .ui-icon { width: 14px; height: 14px; }
 
 /* ── AI analysis panel ─────────────────────────────────────── */
 #programTab .prog-ai-panel { margin: -4px 0 0; padding: 16px; border-radius: var(--radius-pod); border: 1px solid var(--border-soft); background: var(--pod-bg-alt); }

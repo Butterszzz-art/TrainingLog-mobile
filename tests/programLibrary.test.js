@@ -186,6 +186,60 @@ describe('importing and starting a library program', () => {
   test('startProgram returns null for an unknown program', () => {
     expect(core.startProgram(memoryGlobal(), 'nope', { userId: 'lifter' })).toBeNull();
   });
+
+  test('stopProgram clears the active program as null so the stop syncs, and keeps the program', () => {
+    const g = memoryGlobal();
+    const imported = core.importLibraryProgram(g, libraryProgram());
+    core.startProgram(g, imported.id, { userId: 'lifter', startDate: '2026-09-21' });
+    g.localStorage.setItem('programDayOverrides_lifter', JSON.stringify({ programId: imported.id, dates: { '2026-09-22': 0 } }));
+
+    const res = core.stopProgram(g, imported.id, { userId: 'lifter' });
+
+    expect(res).toEqual({ stopped: true, removedCopy: false });
+    expect(g.localStorage.getItem('activeProgram_lifter')).toBe('null');
+    expect(g.localStorage.getItem('activeProgram')).toBe('null');
+    expect(g.localStorage.getItem('programDayOverrides_lifter')).toBeNull();
+    expect(core.activeProgramRecord(g, { userId: 'lifter' })).toBeNull();
+    expect(core.loadPrograms(g).some(p => p.id === imported.id)).toBe(true);
+    expect(JSON.parse(g.localStorage.getItem('programs_lifter'))).toHaveLength(1);
+  });
+
+  test('stopProgram with no id stops whatever is active', () => {
+    const g = memoryGlobal();
+    const imported = core.importLibraryProgram(g, libraryProgram());
+    core.startProgram(g, imported.id, { userId: 'lifter', startDate: '2026-09-21' });
+    expect(core.stopProgram(g, null, { userId: 'lifter' }).stopped).toBe(true);
+    expect(core.activeProgramRecord(g, { userId: 'lifter' })).toBeNull();
+  });
+
+  test('stopProgram leaves a different active program alone', () => {
+    const g = memoryGlobal();
+    const imported = core.importLibraryProgram(g, libraryProgram());
+    core.startProgram(g, imported.id, { userId: 'lifter', startDate: '2026-09-21' });
+    expect(core.stopProgram(g, 'other-program', { userId: 'lifter' }).stopped).toBe(false);
+    expect(core.activeProgramRecord(g, { userId: 'lifter' }).programId).toBe(imported.id);
+  });
+
+  test('removeCopy (deleting a program) also drops its started copy', () => {
+    const g = memoryGlobal();
+    const imported = core.importLibraryProgram(g, libraryProgram());
+    core.startProgram(g, imported.id, { userId: 'lifter', startDate: '2026-09-21' });
+    const res = core.stopProgram(g, imported.id, { userId: 'lifter', removeCopy: true });
+    expect(res).toEqual({ stopped: true, removedCopy: true });
+    expect(JSON.parse(g.localStorage.getItem('programs_lifter'))).toEqual([]);
+  });
+
+  test('a stopped program gives Today no active record', () => {
+    jest.resetModules();
+    const g = memoryGlobal();
+    global.localStorage = g.localStorage;
+    global.currentUser = 'lifter';
+    const imported = core.importLibraryProgram(g, libraryProgram());
+    core.startProgram(g, imported.id, { userId: 'lifter', startDate: '2026-09-21' });
+    core.stopProgram(g, imported.id, { userId: 'lifter' });
+    const schedule = require('../src/js/program-schedule');
+    expect(schedule.readActiveRecord('lifter')).toBeNull();
+  });
 });
 
 describe('the Log tab follows the program week', () => {

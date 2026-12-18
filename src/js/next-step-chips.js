@@ -196,7 +196,7 @@
       exercise: extra?.exercise ? String(extra.exercise).trim() : '',
       workoutDays: days.size,
       exerciseDays: exDays.size,
-      hasProgram: !!localStorage.getItem(`activeProgram_${u}`),
+      hasProgram: !!readJSON(`activeProgram_${u}`, null),
       hasMacroTargets: !!readJSON(`macroTargets_${u}`, null),
       weighIns: (readJSON(`bodyweightLog_${u}`, []) || []).length,
       checkInThisWeek: loadCheckIns(u).some(c => (c?.date || '') >= weekAgo),
