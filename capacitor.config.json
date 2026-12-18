@@ -30,7 +30,7 @@
     }
   },
   "ios": {
-    "contentInset": "always",
+    "contentInset": "never",
     "allowsLinkPreview": false,
     "scrollEnabled": true,
     "backgroundColor": "#0b130d"

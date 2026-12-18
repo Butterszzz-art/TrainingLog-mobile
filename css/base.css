@@ -229,8 +229,10 @@ th {
 
 #pocketFitContainer {
   width: 100%; /* 100vw overshot body's side padding */
-  min-height: 100vh;
-  min-height: 100dvh; /* dynamic viewport */
+  /* Less body's 8px + 16px vertical padding: a full 100dvh here made every
+     tab 24px taller than the screen, so even short pages scrolled. */
+  min-height: calc(100vh - 24px);
+  min-height: calc(100dvh - 24px); /* dynamic viewport */
   overflow-x: hidden;
   transition: margin-left 0.3s ease;
   margin-left: 0;
