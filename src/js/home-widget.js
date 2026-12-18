@@ -250,6 +250,8 @@
     if (global.document) {
       // Last update before iOS suspends the app.
       global.document.addEventListener('visibilitychange', () => sync());
+      // The rest ran out in the app: show "Go" now, not at the next poll.
+      global.document.addEventListener('tl:rest-finished', () => sync());
     }
     global.addEventListener && global.addEventListener('pagehide', () => sync());
   }

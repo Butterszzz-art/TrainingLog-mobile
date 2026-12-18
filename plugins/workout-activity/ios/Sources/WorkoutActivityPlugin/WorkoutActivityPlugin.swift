@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import Capacitor
 #if canImport(ActivityKit)
 import ActivityKit
@@ -24,6 +25,10 @@ public class WorkoutActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "end", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "updateWidget", returnType: CAPPluginReturnPromise)
     ]
+
+    /// Waits for the running rest to end, then pushes "rest over".
+    private var restOverTask: Task<Void, Never>?
+    private var restOverBackgroundTask: UIBackgroundTaskIdentifier = .invalid
 
     @objc func isSupported(_ call: CAPPluginCall) {
         if #available(iOS 16.2, *) {
@@ -58,6 +63,8 @@ public class WorkoutActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         // "Rest over" even while the app is suspended.
         let content = ActivityContent(state: state, staleDate: state.restRange?.upperBound)
 
+        scheduleRestOver(for: state)
+
         Task {
             let running = Activity<WorkoutActivityAttributes>.activities
             if let current = running.first {
@@ -81,12 +88,62 @@ public class WorkoutActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    /// The stale date alone doesn't reliably flip the card to "GO": iOS
+    /// redraws a Live Activity when it chooses to, so the countdown could sit
+    /// on 0:00. While the app is still running when the rest ends (in the
+    /// foreground, or in the background time iOS grants after locking), push
+    /// the "rest over" state ourselves and redraw the Home Screen widget too.
+    /// A newer update cancels the wait.
+    @available(iOS 16.2, *)
+    private func scheduleRestOver(for state: WorkoutActivityAttributes.ContentState) {
+        restOverTask?.cancel()
+        restOverTask = nil
+        DispatchQueue.main.async { [weak self] in self?.endRestOverBackgroundTask() }
+        guard let end = state.restRange?.upperBound, state.restOver != true else { return }
+
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            self.restOverBackgroundTask = UIApplication.shared.beginBackgroundTask(withName: "RestOver") { [weak self] in
+                // Out of background time: the stale date is all that's left.
+                self?.endRestOverBackgroundTask()
+            }
+        }
+
+        restOverTask = Task { [weak self] in
+            let wait = end.timeIntervalSinceNow
+            if wait > 0 {
+                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            }
+            guard !Task.isCancelled else { return }
+            var over = state
+            over.restOver = true
+            for activity in Activity<WorkoutActivityAttributes>.activities
+            where activity.content.state.restEndsAt == state.restEndsAt {
+                await activity.update(ActivityContent(state: over, staleDate: nil))
+            }
+            #if canImport(WidgetKit)
+            WidgetCenter.shared.reloadTimelines(ofKind: TodayWidgetStore.kind)
+            #endif
+            DispatchQueue.main.async { self?.endRestOverBackgroundTask() }
+        }
+    }
+
+    /// Main thread only.
+    private func endRestOverBackgroundTask() {
+        guard restOverBackgroundTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(restOverBackgroundTask)
+        restOverBackgroundTask = .invalid
+    }
+
     /// Ends every workout Live Activity and removes it from the Lock Screen.
     @objc func end(_ call: CAPPluginCall) {
         guard #available(iOS 16.2, *) else {
             call.resolve()
             return
         }
+        restOverTask?.cancel()
+        restOverTask = nil
+        DispatchQueue.main.async { [weak self] in self?.endRestOverBackgroundTask() }
         Task {
             for activity in Activity<WorkoutActivityAttributes>.activities {
                 await activity.end(nil, dismissalPolicy: .immediate)

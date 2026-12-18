@@ -124,12 +124,16 @@
 
   let _lastKey = null;
   let _inFlight = null;
+  let _again = false;
   let _timer = null;
 
-  /** Pushes the current state to the Live Activity if it changed. */
+  /** Pushes the current state to the Live Activity if it changed. A call
+   * made while an update is on its way runs again once it lands, so a
+   * change right before the app is suspended (a rest started, then the
+   * phone locked) isn't dropped. */
   async function sync() {
     if (!_isAvailable()) return;
-    if (_inFlight) return _inFlight;
+    if (_inFlight) { _again = true; return _inFlight; }
     const state = readCurrentState();
     const key = state ? JSON.stringify(state) : 'none';
     if (key === _lastKey) return;
@@ -147,6 +151,7 @@
         console.warn('Live Activity update failed', err);
       } finally {
         _inFlight = null;
+        if (_again) { _again = false; sync(); }
       }
     })();
     return _inFlight;
