@@ -409,8 +409,9 @@ html.pc-booting .pc-spinner { animation: pc-plate-pop 0.55s cubic-bezier(0.2, 0.
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 40px 28px;
+  padding: calc(40px + env(safe-area-inset-top, 0px)) 28px calc(40px + env(safe-area-inset-bottom, 0px));
   box-sizing: border-box;
+  overflow: hidden;
   /* Solid base color first: unlike .login-screen (nothing renders before it),
      these overlays sit on top of the already-rendered app, so the gradient's
      translucent top stop must not let it bleed through. */
