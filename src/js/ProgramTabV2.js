@@ -1390,6 +1390,32 @@
     if (listView && listView.style.display !== 'none' && listView.offsetParent !== null) renderProgramList();
   });
 
+  // Screens that put the active program's sessions in (Today, the Log tab,
+  // the calendar) re-read it; the coach sees the change on the next share.
+  function activeProgramChanged() {
+    if (typeof window.renderTodayProgramCard === 'function') window.renderTodayProgramCard();
+    if (typeof window.pushCoachShare === 'function') window.pushCoachShare({ force: true });
+    document.dispatchEvent(new CustomEvent('pc:active-program-changed'));
+  }
+
+  // Stop following the active program. It stays in My Programs; logged
+  // workouts are kept. Start it again from the Library or Builder.
+  function stopFollowing(id, name) {
+    return window.showConfirm(
+      `Stop following "${name}"? Today and your calendar stop showing its sessions. It stays in My Programs and your logged workouts are kept.`,
+      { confirmText: 'Stop program', danger: true }
+    ).then(ok => {
+      if (!ok) return false;
+      const core = window.programBuilderV2Core;
+      const res = core ? core.stopProgram(window, id, { userId: getUserId() }) : { stopped: false };
+      if (!res.stopped) return false;
+      activeProgramChanged();
+      showToast(`Stopped following ${name}.`);
+      renderProgramList();
+      return true;
+    });
+  }
+
   function renderProgramList() {
     const container = document.getElementById('progListContainer');
     if (!container) return;
@@ -1454,6 +1480,25 @@
       container.appendChild(card);
     });
 
+    // The program Today follows. A started copy can outlive its My Programs
+    // entry, so show it on its own when no card below matches it.
+    const active = core.activeProgramRecord ? core.activeProgramRecord(window, { userId: getUserId() }) : null;
+    const isActive = p => !!active && sameProg(p, active.programId);
+    if (active && !programs.some(isActive)) {
+      const started = readList(startedKey()).find(isActive);
+      const name = (started && (started.name || started.title)) || active.programName || 'Your program';
+      const card = document.createElement('div');
+      card.className = 'prog-card prog-card--active';
+      card.innerHTML = `
+        <div class="prog-card-badges"><span class="prog-badge prog-badge--active">Following</span></div>
+        <div class="prog-card-title">${esc(name)}</div>
+        <div class="prog-card-meta">Today and your calendar follow this program.</div>
+        <button type="button" class="prog-card-stop">${ico('x')}<span>Stop following</span></button>
+      `;
+      card.querySelector('.prog-card-stop').addEventListener('click', () => stopFollowing(active.programId, name));
+      container.appendChild(card);
+    }
+
     if (!programs.length) {
       const empty = document.createElement('div');
       empty.className = 'prog-list-empty';
@@ -1479,12 +1524,14 @@
       const splitLabel = splitLabels[prog.split?.type] || prog.split?.type || '—';
       const goalLabel  = goalLabels[prog.archetype] || prog.archetype || '—';
 
+      const following = isActive(prog);
       const card = document.createElement('div');
-      card.className = 'prog-card';
+      card.className = 'prog-card' + (following ? ' prog-card--active' : '');
       card.innerHTML = `
         <div class="prog-card-title">${esc(prog.name || prog.title || 'Untitled Program')}</div>
         <div class="prog-card-meta">${dayCount} day${dayCount !== 1 ? 's' : ''} · ${exCount} exercise${exCount !== 1 ? 's' : ''}</div>
         <div class="prog-card-badges">
+          ${following ? '<span class="prog-badge prog-badge--active">Following</span>' : ''}
           <span class="prog-badge">${esc(splitLabel)}</span>
           <span class="prog-badge">${esc(goalLabel)}</span>
           ${prog.schedule?.mode === 'async' && Number(prog.schedule.onDays) >= 1 ? `<span class="prog-badge">${esc(`${prog.schedule.onDays} on / ${prog.schedule.offDays} off`)}</span>` : ''}
@@ -1495,11 +1542,15 @@
           <button type="button" class="prog-card-export" data-idx="${origIdx}" title="Export as PDF">${ico('fileText')}<span>PDF</span></button>
           <button type="button" class="prog-card-del" data-idx="${origIdx}">Delete</button>
         </div>
+        ${following ? `<button type="button" class="prog-card-stop">${ico('x')}<span>Stop following</span></button>` : ''}
         <button type="button" class="prog-card-analyse">${ico('sparkles')}<span>Analyse with AI</span></button>
         <p class="ai-usage-note" data-ai-usage hidden></p>
       `;
 
       card.querySelector('.prog-card-export').addEventListener('click', () => exportProgramPDF(prog));
+
+      const stopBtn = card.querySelector('.prog-card-stop');
+      if (stopBtn) stopBtn.addEventListener('click', () => stopFollowing(progId(prog), prog.name || prog.title || 'this program'));
 
       const adjustBtn = card.querySelector('.prog-card-adjust');
       if (adjustBtn) adjustBtn.addEventListener('click', () => window.openProgramQuickAdjust(progId(prog)));
@@ -1527,13 +1578,23 @@
 
       card.querySelector('.prog-card-del').addEventListener('click', () => {
         const name = prog.name || prog.title || 'this program';
-        window.showConfirm(`Delete "${name}"?`, { danger: true }).then(ok => {
+        const msg = following
+          ? `Delete "${name}"? You're following it, so Today and your calendar stop showing its sessions. Logged workouts are kept.`
+          : `Delete "${name}"?`;
+        window.showConfirm(msg, { danger: true }).then(ok => {
           if (!ok) return;
           const core = window.programBuilderV2Core;
           if (!core) return;
           const all = core.loadPrograms(window);
           all.splice(origIdx, 1);
           core.savePrograms(window, all);
+          // Deleting a program also stops it feeding Today, the Log tab and the
+          // calendar: clear it as the active program and drop its started copy.
+          const id = progId(prog);
+          if (id && !all.some(p => sameProg(p, id))) {
+            const res = core.stopProgram(window, id, { userId: getUserId(), removeCopy: true });
+            if (res.stopped || res.removedCopy) activeProgramChanged();
+          }
           renderProgramList();
         });
       });

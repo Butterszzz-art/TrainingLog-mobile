@@ -719,6 +719,71 @@
     return started;
   }
 
+  function readJSONKey(globalObj, key) {
+    try {
+      return JSON.parse(globalObj.localStorage.getItem(key) || "null");
+    } catch (_error) {
+      return null;
+    }
+  }
+
+  // The program Today follows, as { programId, programName, startDate }, or null.
+  function activeProgramRecord(globalObj, options) {
+    if (!globalObj || !globalObj.localStorage) return null;
+    const user = currentUserName(globalObj, (options || {}).userId);
+    const rec = (user && readJSONKey(globalObj, "activeProgram_" + user)) || readJSONKey(globalObj, "activeProgram");
+    if (!rec || typeof rec !== "object") return null;
+    const programId = rec.programId || rec.id || null;
+    if (!programId) return null;
+    return { programId: programId, programName: rec.programName || rec.name || rec.title || "", startDate: rec.startDate || null };
+  }
+
+  // Stop following a program: Today, the Log tab, the calendar and reminders
+  // stop putting its sessions in. With no programId the active program stops;
+  // with one, it stops only if it is the active one. options.removeCopy also
+  // drops the started copy in programs_<user> (used when the program is deleted).
+  // The active keys are set to null rather than removed: cloud sync skips a
+  // missing key (so the stop would never reach other devices), and the backend
+  // restore in app-main.js fills a missing key back in.
+  function stopProgram(globalObj, programId, options) {
+    const result = { stopped: false, removedCopy: false };
+    if (!globalObj || !globalObj.localStorage) return result;
+    const opts = options || {};
+    const store = globalObj.localStorage;
+    const users = [currentUserName(globalObj, opts.userId), currentUserName(globalObj)]
+      .filter(function (u, i, all) { return u && all.indexOf(u) === i; });
+
+    const active = activeProgramRecord(globalObj, { userId: opts.userId });
+    const id = programId || (active && active.programId);
+    if (!id) return result;
+
+    if (active && active.programId === id) {
+      users.forEach(function (u) {
+        store.setItem("activeProgram_" + u, "null");
+        const overrides = readJSONKey(globalObj, "programDayOverrides_" + u);
+        if (overrides && overrides.programId === id) store.removeItem("programDayOverrides_" + u);
+      });
+      store.setItem("activeProgram", "null");
+      result.stopped = true;
+    }
+
+    if (opts.removeCopy) {
+      users.forEach(function (u) {
+        const key = "programs_" + u;
+        const list = readJSONKey(globalObj, key);
+        if (!Array.isArray(list)) return;
+        const kept = list.filter(function (entry) {
+          return !(entry && (entry.id === id || entry.programId === id));
+        });
+        if (kept.length !== list.length) {
+          store.setItem(key, JSON.stringify(kept));
+          result.removedCopy = true;
+        }
+      });
+    }
+    return result;
+  }
+
   const api = {
     PROGRAM_STORAGE_KEY,
     PROGRAM_DRAFT_STORAGE_KEY,
@@ -757,6 +822,8 @@
     formatReps,
     importLibraryProgram,
     startProgram,
+    stopProgram,
+    activeProgramRecord,
   };
 
   global.programBuilderV2Core = api;
