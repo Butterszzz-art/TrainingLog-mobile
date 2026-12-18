@@ -18,7 +18,7 @@
 
   // where: 'phone' | 'desktop' | 'both' — the device it's easiest on.
   const STEPS = [
-    { id: 'code', title: 'Copy your coach code', sub: 'Clients enter it to join you and get Pro.', where: 'both' },
+    { id: 'code', title: 'Copy your coach code', sub: 'Clients enter it to join your roster.', where: 'both' },
     { id: 'client', title: 'Invite your first client', sub: 'Share your code or add them by username.', where: 'both' },
     { id: 'program', title: 'Assign a program', sub: 'Build it once, assign it from their page.', where: 'desktop' },
     { id: 'macros', title: 'Set their macros', sub: 'Targets show up in their Macros tab.', where: 'desktop' },

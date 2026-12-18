@@ -13,6 +13,15 @@
   const headers = () => (typeof root.getAuthHeaders === 'function' ? root.getAuthHeaders() : {});
   const $ = id => root.document.getElementById(id);
 
+  // App Store Guideline 3.1.1: in the iPhone/iPad app, a code must not
+  // unlock Pro. There the field and the "get Pro" wording are hidden;
+  // clients enter a coach code on the website or Android. Pro they already
+  // have from a coach still shows and works on iOS.
+  function isIosApp() {
+    const cap = root.Capacitor;
+    return !!(cap && typeof cap.getPlatform === 'function' && cap.getPlatform() === 'ios');
+  }
+
   function toast(msg, kind) {
     if (typeof root.nativeToast === 'function') root.nativeToast(msg, kind);
     else if (typeof root.showToast === 'function') root.showToast(msg, kind);
@@ -55,6 +64,12 @@
   function renderRedeem() {
     const status = $('coachCodeStatus');
     if (!status) return;
+    const hide = isIosApp();
+    const block = $('coachCodeRedeem');
+    const kicker = $('coachCodeRedeemKicker');
+    if (block && block.parentElement) block.parentElement.hidden = hide;
+    if (kicker) kicker.hidden = hide;
+    if (hide) return;
     const text = statusText(root.currentCoachPro);
     status.textContent = text || 'Got a code from your coach? Enter it to get Pro, included by them.';
     const btn = $('coachCodeRedeemBtn');
@@ -104,6 +119,8 @@
     const isCoach = typeof root.hasCoachAccess === 'function' && root.hasCoachAccess();
     group.hidden = !isCoach;
     if (!isCoach) return;
+    const note = $('coachCodeOwnNote');
+    if (note && isIosApp()) note.textContent = 'Share this code with your clients so they can join your roster.';
     const field = $('coachCodeOwn');
     if (field && !field.value) field.value = 'Loading…';
     try {
@@ -172,7 +189,7 @@
   }
 
   root.renderCoachCodePanel = renderCoachCodePanel;
-  root.CoachCode = { cleanCode, displayCode, redeemCode, redeemErrorText };
+  root.CoachCode = { cleanCode, displayCode, redeemCode, redeemErrorText, isIosApp };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = { cleanCode, displayCode, statusText };
   }
