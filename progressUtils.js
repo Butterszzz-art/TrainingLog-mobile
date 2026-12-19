@@ -252,7 +252,8 @@ function _entriesVolume(entries) {
   entries.forEach(entry => {
     const reps = entry.repsArray || [];
     const weights = entry.weightsArray || [];
-    for (let i = 0; i < reps.length; i++) total += reps[i] * (weights[i] || 0);
+    const f = (typeof entryLoadFactor === 'function' ? entryLoadFactor(entry, null) : 1);
+    for (let i = 0; i < reps.length; i++) total += reps[i] * (weights[i] || 0) * f;
   });
   return total;
 }

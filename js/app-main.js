@@ -3499,6 +3499,16 @@ function createExerciseCard(workoutIndex, entryIndex, entry, block = null, rawLo
     titleRow.appendChild(altMark);
   }
 
+  // Double-pulley cable (machines.js): volume counts half the stack.
+  if (typeof entryLoadFactor === 'function' && entryLoadFactor(entry) < 1) {
+    const ratioMark = document.createElement('span');
+    ratioMark.className = 'cable-ratio-mark';
+    ratioMark.textContent = '2:1';
+    ratioMark.title = 'Double pulley — volume counts about half the stack weight';
+    ratioMark.setAttribute('aria-label', ratioMark.title);
+    titleRow.appendChild(ratioMark);
+  }
+
   if (entry.maxedOut) {
     const maxedBadge = document.createElement('span');
     maxedBadge.className = 'maxed-out-badge';
@@ -11172,11 +11182,13 @@ function calculateWorkoutVolume(workout) {
   workout.log.forEach(entry => {
     const reps = entry.repsArray || [];
     const weights = entry.weightsArray || [];
+    // Double-pulley cables count half the stack (machines.js).
+    const f = (typeof entryLoadFactor === 'function' ? entryLoadFactor(entry, workout) : 1);
 
     for (let i = 0; i < reps.length; i++) {
       const rep = reps[i];
       const weight = weights[i] || 0;
-      total += rep * weight;
+      total += rep * weight * f;
     }
   });
 

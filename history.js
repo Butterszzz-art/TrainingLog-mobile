@@ -560,9 +560,10 @@ function historyVolume(exercises) {
     const reps = Array.isArray(ex?.repsArray) ? ex.repsArray : [];
     const weights = Array.isArray(ex?.weightsArray) ? ex.weightsArray : [];
     const n = Math.max(reps.length, weights.length);
+    const f = (typeof entryLoadFactor === 'function' ? entryLoadFactor(ex, null) : 1);
     let v = 0;
     for (let i = 0; i < n; i++) v += (Number(weights[i]) || 0) * (Number(reps[i]) || 0);
-    return sum + v;
+    return sum + v * f;
   }, 0);
 }
 

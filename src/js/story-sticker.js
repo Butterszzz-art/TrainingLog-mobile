@@ -33,7 +33,8 @@
     let v = 0;
     (workout?.log || []).forEach((e) => {
       const reps = e.repsArray || [];
-      (e.weightsArray || []).forEach((w, i) => { v += num(w) * num(reps[i]); });
+      const f = (typeof entryLoadFactor === 'function' ? entryLoadFactor(e, workout) : 1);
+      (e.weightsArray || []).forEach((w, i) => { v += num(w) * num(reps[i]) * f; });
     });
     return v;
   }
