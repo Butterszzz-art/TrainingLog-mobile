@@ -159,3 +159,68 @@ describe('PRs by machine', () => {
     expect(M.bestByMachine(ws, 'Chest Press').main).toMatchObject({ weight: 150, unit: 'lbs' });
   });
 });
+
+describe('cable ratio', () => {
+  test('cleanRatio keeps 1:1 / 2:1, anything else is "not sure"', () => {
+    expect(M.cleanRatio('2:1')).toBe('2:1');
+    expect(M.cleanRatio(' 1 : 1 ')).toBe('1:1');
+    expect(M.cleanRatio('3:1')).toBe('');
+    expect(M.cleanRatio(undefined)).toBe('');
+  });
+
+  test('ratioFactor halves only 2:1', () => {
+    expect(M.ratioFactor('2:1')).toBe(0.5);
+    expect(M.ratioFactor('1:1')).toBe(1);
+    expect(M.ratioFactor('')).toBe(1);
+  });
+
+  test('upsert stores a cleaned ratio', () => {
+    const out = M.upsert([], mk('a', { ratio: '2:1' }));
+    expect(out[0].ratio).toBe('2:1');
+    expect(M.upsert([], mk('b', { ratio: 'x' }))[0].ratio).toBe('');
+  });
+
+  describe('entryFactor', () => {
+    const all = [
+      mk('main1', { main: true, ratio: '2:1' }),
+      mk('dbl', { ratio: '2:1' }),
+      mk('single', { ratio: '1:1' }),
+    ];
+    const idx = M.factorIndex(all);
+    const entry = ctx => ({ exercise: 'Chest Press', ...(ctx ? { sessionCtx: ctx } : {}) });
+
+    test('untagged sets use the main machine ratio', () => {
+      expect(M.entryFactor(idx, entry(null))).toBe(0.5);
+    });
+    test('a saved machine uses its own ratio', () => {
+      expect(M.entryFactor(idx, entry({ altMachine: true, machineId: 'dbl' }))).toBe(0.5);
+      expect(M.entryFactor(idx, entry({ altMachine: true, machineId: 'single' }))).toBe(1);
+    });
+    test('unsaved machine and main machine at another gym count in full', () => {
+      expect(M.entryFactor(idx, entry({ altMachine: true }))).toBe(1);
+      expect(M.entryFactor(idx, entry({ altGym: true, gymName: 'Hotel' }))).toBe(1);
+    });
+    test('a workout-level tag applies when the entry has none', () => {
+      expect(M.entryFactor(idx, entry(null), { _sessionCtx: { altMachine: true, machineId: 'single' } })).toBe(1);
+    });
+    test('other exercises are untouched', () => {
+      expect(M.entryFactor(idx, { exercise: 'Squat' })).toBe(1);
+    });
+  });
+});
+
+describe('volume with a double-pulley machine', () => {
+  afterEach(() => { delete global.entryLoadFactor; });
+  test('calculateWorkoutVolume counts half the stack on 2:1', () => {
+    const { calculateWorkoutVolume } = require('../calculateWorkoutVolume');
+    const idx = M.factorIndex([mk('main1', { main: true, ratio: '2:1' })]);
+    global.entryLoadFactor = (e, w) => M.entryFactor(idx, e, w);
+    const w = { log: [
+      { exercise: 'Chest Press', repsArray: [10], weightsArray: [40] },
+      { exercise: 'Squat', repsArray: [5], weightsArray: [100] },
+    ] };
+    expect(calculateWorkoutVolume(w)).toBe(200 + 500);
+    delete global.entryLoadFactor;
+    expect(calculateWorkoutVolume(w)).toBe(400 + 500);
+  });
+});

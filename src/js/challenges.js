@@ -137,8 +137,9 @@
       for (const entry of (w.log || [])) {
         const weights = entry.weightsArray || [];
         const reps    = entry.repsArray    || [];
+        const f = (typeof entryLoadFactor === 'function' ? entryLoadFactor(entry, w) : 1);
         for (let i = 0; i < reps.length; i++) {
-          const vol = (+weights[i] || 0) * (+reps[i] || 0);
+          const vol = (+weights[i] || 0) * (+reps[i] || 0) * f;
           totalVolume += vol;
           if ((w.date || '').startsWith(month)) monthVolume += vol;
         }

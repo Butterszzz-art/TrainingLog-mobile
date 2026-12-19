@@ -63,10 +63,11 @@
           entry = { name, unit, totalSets: 0, totalReps: 0, maxWeight: 0, volume: 0 };
           exerciseMap.set(name, entry);
         }
+        const f = (typeof entryLoadFactor === 'function' ? entryLoadFactor(e, w) : 1);
         for (let i = 0; i < reps.length; i++) {
           const wt  = +weights[i] || 0;
           const rp  = +reps[i] || 0;
-          const vol = wt * rp;
+          const vol = wt * rp * f;
           if (vol > 0) { totalVolume += vol; totalSets++; entry.volume += vol; entry.totalSets++; entry.totalReps += rp; }
           if (wt > entry.maxWeight) entry.maxWeight = wt;
         }

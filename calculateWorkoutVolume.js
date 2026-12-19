@@ -6,10 +6,12 @@ function calculateWorkoutVolume(workout) {
   workout.log.forEach(entry => {
     const reps = entry.repsArray || [];
     const weights = entry.weightsArray || [];
+    // Double-pulley cables count half the stack (machines.js).
+    const f = (typeof entryLoadFactor === 'function' ? entryLoadFactor(entry, workout) : 1);
     for (let i = 0; i < reps.length; i++) {
       const rep = reps[i];
       const weight = weights[i] || 0;
-      total += rep * weight;
+      total += rep * weight * f;
     }
   });
   return total;
@@ -28,11 +30,12 @@ function calculateWorkoutVolumeByMuscle(workout) {
     const muscle = (typeof getMuscleGroup === 'function')
       ? getMuscleGroup(entry.exercise)
       : 'other';
+    const f = (typeof entryLoadFactor === 'function' ? entryLoadFactor(entry, workout) : 1);
     let vol = 0;
     for (let i = 0; i < reps.length; i++) {
       const rep = reps[i];
       const weight = weights[i] || 0;
-      vol += rep * weight;
+      vol += rep * weight * f;
     }
     volumeByMuscle[muscle] = (volumeByMuscle[muscle] || 0) + vol;
   });

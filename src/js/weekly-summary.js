@@ -96,11 +96,12 @@
       for (const entry of (w.log || [])) {
         const weights = entry.weightsArray || [];
         const reps    = entry.repsArray    || [];
+        const f = (typeof entryLoadFactor === 'function' ? entryLoadFactor(entry, w) : 1);
         for (let i = 0; i < reps.length; i++) {
           const wt = +weights[i] || 0;
           const rp = +reps[i]   || 0;
           if (wt > 0 && rp > 0) {
-            totalVolume += wt * rp;
+            totalVolume += wt * rp * f;
             totalSets++;
           }
         }

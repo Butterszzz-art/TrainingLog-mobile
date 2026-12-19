@@ -74,7 +74,8 @@
     return (w.log || []).reduce((s, e) => {
       const reps = Array.isArray(e && e.repsArray) ? e.repsArray : [];
       const wts = Array.isArray(e && e.weightsArray) ? e.weightsArray : [];
-      return s + reps.reduce((a, r, i) => a + (num(r) || 0) * (num(wts[i]) || 0), 0);
+      const f = (typeof entryLoadFactor === 'function' ? entryLoadFactor(e, w) : 1);
+      return s + reps.reduce((a, r, i) => a + (num(r) || 0) * (num(wts[i]) || 0), 0) * f;
     }, 0);
   }
 

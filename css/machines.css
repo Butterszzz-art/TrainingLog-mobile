@@ -96,6 +96,13 @@
   color: var(--primary, #5fa87e);
 }
 
+/* Double pulley: the stack is about twice what you move. */
+.mch-tag--ratio {
+  background: var(--surface-2, rgba(127, 127, 127, 0.14));
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+}
+
 /* ── Sheets ───────────────────────────────────────────────── */
 
 .mch-overlay {
@@ -553,4 +560,57 @@
 .mch-pr-val--none {
   font-size: 0.76rem;
   color: var(--text-faint, var(--text-muted));
+}
+
+/* ── Cable ratio (editor) ─────────────────────────────────── */
+
+.mch-seg {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+}
+
+.mch-seg .mch-seg-b {
+  margin: 0;
+  padding: 7px 4px;
+  width: auto;
+  min-height: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mch-seg .mch-seg-b.is-on {
+  background: rgba(var(--acc-5fa87e), 0.16);
+  color: var(--primary, #5fa87e);
+}
+
+.mch-hint {
+  font-size: 0.72rem;
+  line-height: 1.35;
+  color: var(--text-faint, var(--text-muted));
+}
+
+/* Log card: "2:1" next to a double-pulley exercise (app-main.js). */
+.cable-ratio-mark {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--surface-2, rgba(127, 127, 127, 0.14));
+  color: var(--text-muted);
+  font-family: var(--font-label, 'Barlow Condensed', sans-serif);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  vertical-align: 2px;
 }

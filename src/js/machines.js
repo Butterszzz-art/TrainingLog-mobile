@@ -16,7 +16,14 @@
  *
  * Storage:
  *   machines_<user>   — [{ id, exercise, brand, model, gym, settings:[{k,v}],
- *                         main, createdAt, updatedAt }], synced (cloud-sync.js).
+ *                         ratio, main, createdAt, updatedAt }], synced (cloud-sync.js).
+ *
+ * Cable ratio: '1:1', '2:1' or '' (not sure). On a 2:1 (double pulley)
+ * cable the stack number is about twice what you move, so volume and the
+ * "PRs by machine" card count half of it (entryLoadFactor). What you type
+ * and the overload advice stay in stack numbers — that's what you set.
+ * Looked up when stats are counted, so setting a ratio later corrects old
+ * sessions on that machine too.
  *   machineSel_<user> — today's pick per exercise: { date, map: {ex: 'main' |
  *                         'other' | id} }. This device only, one day.
  *
@@ -32,6 +39,7 @@
   const SETTING_HINTS = ['Seat', 'Back pad', 'Handles', 'Foot plate', 'Range', 'Pin'];
   const MAX_SETTINGS = 8;
   const MAX_TEXT = 40;
+  const RATIOS = ['1:1', '2:1'];
 
   /* ── Pure helpers (exported for tests) ───────────────────── */
 
@@ -64,6 +72,48 @@
       .join(' · ');
   }
 
+  /** '1:1', '2:1' or '' (not sure). */
+  function cleanRatio(v) {
+    const r = String(v == null ? '' : v).replace(/\s+/g, '');
+    return RATIOS.indexOf(r) >= 0 ? r : '';
+  }
+
+  /** Share of the stack number you actually move: 0.5 on a 2:1 cable. */
+  function ratioFactor(ratio) {
+    return cleanRatio(ratio) === '2:1' ? 0.5 : 1;
+  }
+
+  /**
+   * Lookup for entryFactor: { main: {exerciseKey: f}, byId: {id: f} },
+   * holding only machines whose factor isn't 1.
+   */
+  function factorIndex(all) {
+    const idx = { main: {}, byId: {} };
+    (Array.isArray(all) ? all : []).forEach(m => {
+      if (!m) return;
+      const f = ratioFactor(m.ratio);
+      if (f === 1) return;
+      if (m.id) idx.byId[m.id] = f;
+      if (m.main && m.exercise) idx.main[exerciseKey(m.exercise)] = f;
+    });
+    return idx;
+  }
+
+  /**
+   * Load factor for a logged entry: its saved machine's ratio, or the main
+   * machine's for untagged sets at the usual gym. 1 otherwise (unsaved
+   * machine, main machine at another gym, no ratio set).
+   */
+  function entryFactor(idx, entry, workout) {
+    if (!idx || !entry) return 1;
+    const ctx = entry.sessionCtx || (workout && workout._sessionCtx) || null;
+    if (ctx && ctx.altMachine) {
+      return (ctx.machineId && idx.byId[ctx.machineId]) || 1;
+    }
+    if (ctx && ctx.altGym) return 1;
+    return idx.main[exerciseKey(entry.exercise)] || 1;
+  }
+
   function forExercise(all, exercise) {
     const key = exerciseKey(exercise);
     if (!key) return [];
@@ -89,6 +139,7 @@
       model: clean(machine.model),
       gym: clean(machine.gym),
       settings: cleanSettings(machine.settings),
+      ratio: cleanRatio(machine.ratio),
       main: !!machine.main,
     });
     const out = list.filter(x => x && x.id !== m.id).map(x => (
@@ -185,7 +236,8 @@
   }
 
   const pure = {
-    BRANDS, exerciseKey, machineLabel, settingsText, cleanSettings, forExercise, mainOf,
+    BRANDS, RATIOS, exerciseKey, machineLabel, settingsText, cleanSettings, forExercise, mainOf,
+    cleanRatio, ratioFactor, factorIndex, entryFactor,
     upsert, removeById, compareKey, tagFor, defaultPick, bestByMachine,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = pure;
@@ -268,6 +320,27 @@
     _write(STORE, upsert(getAll(), machine));
   }
 
+  // Cached on the raw stored string, so a cloud-sync write is picked up
+  // without an event. Volume sums call this once per entry.
+  let _idxRaw = null; let _idx = null;
+  function _factorIndex() {
+    let raw = null;
+    try { raw = localStorage.getItem(`${STORE}_${_user()}`); } catch { raw = null; }
+    if (raw !== _idxRaw || !_idx) {
+      let all = [];
+      try { all = JSON.parse(raw) || []; } catch { all = []; }
+      _idx = factorIndex(all);
+      _idxRaw = raw;
+    }
+    return _idx;
+  }
+
+  /** See entryFactor. Used by every weight × reps volume sum. */
+  function loadFactor(entry, workout) {
+    return entryFactor(_factorIndex(), entry, workout);
+  }
+  global.entryLoadFactor = loadFactor;
+
   function remove(id) {
     _write(STORE, removeById(getAll(), id));
   }
@@ -281,6 +354,13 @@
     return String(str == null ? '' : str)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  /** Small "2:1" chip for a double-pulley machine, '' otherwise. */
+  function ratioChip(m) {
+    return m && cleanRatio(m.ratio) === '2:1'
+      ? '<span class="mch-tag mch-tag--ratio" title="Double pulley — the stack is about twice what you move">2:1</span>'
+      : '';
   }
 
   function _exerciseName() {
@@ -313,7 +393,7 @@
       const m = picked || main;
       if (m) {
         title = machineLabel(m);
-        tag = m.main ? '<span class="mch-tag mch-tag--main">Main</span>' : '';
+        tag = (m.main ? '<span class="mch-tag mch-tag--main">Main</span>' : '') + ratioChip(m);
         sub = settingsText(m) || (m.main ? 'Your usual machine' : 'Compared with its own sessions');
       } else {
         title = 'Usual machine';
@@ -389,17 +469,18 @@
     if (!items.length) return '';
     const best = bestByMachine(_history(), exercise);
     const main = mainOf(items);
-    const rows = [{ key: 'main', label: main ? machineLabel(main) : 'Usual machine', isMain: true }]
-      .concat(items.filter(m => !m.main).map(m => ({ key: m.id, label: machineLabel(m), isMain: false })));
+    const rows = [{ key: 'main', label: main ? machineLabel(main) : 'Usual machine', isMain: true, m: main }]
+      .concat(items.filter(m => !m.main).map(m => ({ key: m.id, label: machineLabel(m), isMain: false, m })));
     const fmtW = w => (Math.round(w * 100) / 100).toString();
     return `<section class="mch-prs" aria-label="PRs by machine">
         <h3 class="mch-prs-h">PRs by machine</h3>
         ${rows.map(r => {
           const b = best[r.key];
           return `<div class="mch-pr-row">
-            <span class="mch-pr-name">${esc(r.label)}${r.isMain ? '<span class="mch-tag mch-tag--main">Main</span>' : ''}</span>
+            <span class="mch-pr-name">${esc(r.label)}${r.isMain ? '<span class="mch-tag mch-tag--main">Main</span>' : ''}${ratioChip(r.m)}</span>
             ${b
-              ? `<span class="mch-pr-val"><b>${fmtW(b.weight)} ${b.unit} × ${b.reps}</b><small>${esc(_fmtDate(b.date))}</small></span>`
+              ? `<span class="mch-pr-val"><b>${fmtW(b.weight)} ${b.unit} × ${b.reps}</b><small>${ratioFactor(r.m && r.m.ratio) !== 1
+                ? `≈ ${fmtW(b.weight * ratioFactor(r.m.ratio))} ${b.unit} moved · ` : ''}${esc(_fmtDate(b.date))}</small></span>`
               : '<span class="mch-pr-val mch-pr-val--none">No sets yet</span>'}
           </div>`;
         }).join('')}
@@ -430,10 +511,10 @@
     };
 
     const mainRow = main
-      ? row('main', `${esc(machineLabel(main))}<span class="mch-tag mch-tag--main">Main</span>`, main.gym, settingsChips(main), main.id)
+      ? row('main', `${esc(machineLabel(main))}<span class="mch-tag mch-tag--main">Main</span>${ratioChip(main)}`, main.gym, settingsChips(main), main.id)
       : row('main', 'My usual machine', 'Counts for your PRs as always');
 
-    const otherRows = others.map(m => row(m.id, esc(machineLabel(m)), m.gym, settingsChips(m), m.id)).join('');
+    const otherRows = others.map(m => row(m.id, esc(machineLabel(m)) + ratioChip(m), m.gym, settingsChips(m), m.id)).join('');
 
     const addBtn = canAdd
       ? '<button type="button" class="mch-add" data-mch="add">+ Add a machine</button>'
@@ -500,6 +581,12 @@
           <div class="mch-kvs">${settings.map(kvRow).join('')}</div>
           <div class="mch-bchips">${SETTING_HINTS.map(h => `<button type="button" class="mch-bchip" data-mch="addset" data-hint="${esc(h)}">+ ${esc(h)}</button>`).join('')}</div>
         </div>
+        <div class="mch-field" role="group" aria-labelledby="mchRatioLbl"><span id="mchRatioLbl">Cable ratio <em>optional</em></span>
+          <div class="mch-seg">
+            ${[['', 'Not sure'], ['1:1', '1:1 single'], ['2:1', '2:1 double']].map(([v, t]) => `<button type="button" class="mch-seg-b${cleanRatio(m.ratio) === v ? ' is-on' : ''}" data-ratio="${v}" aria-pressed="${cleanRatio(m.ratio) === v}">${t}</button>`).join('')}
+          </div>
+          <small class="mch-hint">On a 2:1 (double pulley) cable the stack feels about half as heavy — common on dual-cable stations. Your stats count half the stack.</small>
+        </div>
         <label class="mch-switch-row">
           <span><b>Main machine</b><small>Your usual one for ${esc(exercise)}. Counts for PRs.</small></span>
           <input type="checkbox" name="main" class="mch-switch" ${m.main ? 'checked' : ''} />
@@ -519,7 +606,18 @@
     };
     brandIn.addEventListener('input', syncBrandChips);
 
+    let ratio = cleanRatio(m.ratio);
     wrap.addEventListener('click', e => {
+      const seg = e.target.closest('.mch-seg-b[data-ratio]');
+      if (seg) {
+        ratio = cleanRatio(seg.dataset.ratio);
+        wrap.querySelectorAll('.mch-seg-b').forEach(b => {
+          const on = b.dataset.ratio === ratio;
+          b.classList.toggle('is-on', on);
+          b.setAttribute('aria-pressed', String(on));
+        });
+        return;
+      }
       const chip = e.target.closest('.mch-bchip[data-brand]');
       if (chip) { brandIn.value = chip.dataset.brand; syncBrandChips(); return; }
       const btn = e.target.closest('[data-mch]');
@@ -550,6 +648,7 @@
         model: form.elements.model.value,
         gym: form.elements.gym.value,
         main: form.elements.main.checked,
+        ratio,
         settings: Array.from(kvs.querySelectorAll('.mch-kv')).map(r => ({ k: r.querySelector('[data-k]').value, v: r.querySelector('[data-v]').value })),
         createdAt: m.createdAt || Date.now(),
         updatedAt: Date.now(),
@@ -614,7 +713,7 @@
   }
 
   global.Machines = Object.assign({}, pure, {
-    getAll, list, getPick, setPick, currentTag, currentCompareKey, save, remove,
+    getAll, list, getPick, setPick, currentTag, currentCompareKey, save, remove, loadFactor,
     render, openPicker, openEditor, closeSheet, prCardHtml,
   });
 })(typeof window !== 'undefined' ? window : globalThis);

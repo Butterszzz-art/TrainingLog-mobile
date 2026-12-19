@@ -149,7 +149,8 @@ function workoutVolume(w) {
   for (const e of (w?.log || [])) {
     const wts = e.weightsArray || [];
     const rps = e.repsArray    || [];
-    for (let i = 0; i < rps.length; i++) v += (+wts[i] || 0) * (+rps[i] || 0);
+    const f = (typeof entryLoadFactor === 'function' ? entryLoadFactor(e, w) : 1);
+    for (let i = 0; i < rps.length; i++) v += (+wts[i] || 0) * (+rps[i] || 0) * f;
   }
   return v;
 }
