@@ -131,7 +131,18 @@
     return t;
   }
 
+  // machines.js (window.Machines in the app, require() under jest).
+  function machinesApi() {
+    if (root && root.Machines) return root.Machines;
+    try { return typeof require === 'function' ? require('./machines') : null; } catch { return null; }
+  }
+
   function packWorkouts(store, username, now) {
+    // Sets on a 2:1 cable machine: the server counts half the stack in
+    // tonnage / volume (loadFactor, see machines.js entryFactor). Weights
+    // stay the stack numbers the athlete typed.
+    const M = machinesApi();
+    const idx = M ? M.factorIndex(readJSON(store, `machines_${username}`, [])) : null;
     return allWorkouts(store, username)
       .filter(w => withinDays(w.date, now, WORKOUT_DAYS))
       .sort((a, b) => Date.parse(a.date) - Date.parse(b.date))
@@ -146,8 +157,10 @@
             const reps = arr(e.repsArray);
             const weights = arr(e.weightsArray);
             const rpes = arr(e.rpeArray);
+            const f = idx ? M.entryFactor(idx, e, w) : 1;
             return {
               name: String(e.exercise),
+              ...(f !== 1 ? { loadFactor: f } : {}),
               sets: reps.map((r, i) => {
                 const s = { w: num(weights[i]) || 0, r: num(r) || 0 };
                 if (num(rpes[i])) s.rpe = num(rpes[i]);

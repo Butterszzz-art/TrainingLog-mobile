@@ -73,9 +73,12 @@
       const rps = e.repsArray    || [];
       if (rps.length) sets += rps.length;
       else sets += +e.sets || 0;
+      // 2:1 cable machine: volume counts half the stack (machines.js); the
+      // top set stays the stack number as typed.
+      const f = (typeof entryLoadFactor === 'function' ? entryLoadFactor(e, w) : 1);
       for (let i = 0; i < rps.length; i++) {
         const kg = +wts[i] || 0, reps = +rps[i] || 0;
-        volume += kg * reps;
+        volume += kg * reps * f;
         if (kg > 0 && reps > 0 && (!top || kg > top.kg || (kg === top.kg && reps > top.reps))) {
           top = { name, kg, reps };
         }

@@ -23,6 +23,15 @@ describe('feed card helpers', () => {
     expect(summariseWorkout({}).top).toBeNull();
   });
 
+  test('volume counts half the stack on a 2:1 cable machine', () => {
+    global.entryLoadFactor = e => (e.exercise === 'Cable Row' ? 0.5 : 1);
+    try {
+      const s = summariseWorkout({ log: [{ exercise: 'Cable Row', weightsArray: [80], repsArray: [10] }] });
+      expect(s.volume).toBe(400);
+      expect(s.top).toEqual({ name: 'Cable Row', kg: 80, reps: 10 });
+    } finally { delete global.entryLoadFactor; }
+  });
+
   test('buckets dates into Today / Yesterday / This week / Earlier', () => {
     const now = new Date(2026, 8, 26, 10);
     expect(dayBucket('2026-09-26', now)).toBe('Today');
