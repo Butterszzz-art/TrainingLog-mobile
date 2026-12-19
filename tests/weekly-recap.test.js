@@ -79,6 +79,17 @@ describe('buildWeeklyRecap — training', () => {
     const r = recap({ workouts: [{ date: '2026-09-15', log: [entry('Bench Press', [10], [100], { unit: 'lb' })] }] });
     expect(r.training.volumeKg).toBeCloseTo(1000 * 0.45359237, 5);
   });
+
+  test('counts half the stack on a 2:1 cable machine', () => {
+    global.entryLoadFactor = e => (e.exercise === 'Cable Row' ? 0.5 : 1);
+    try {
+      const r = recap({ workouts: [{ date: '2026-09-15', log: [
+        entry('Cable Row', [10], [80]),
+        entry('Squat', [5], [100]),
+      ] }] });
+      expect(r.training.volumeKg).toBe(400 + 500);
+    } finally { delete global.entryLoadFactor; }
+  });
 });
 
 describe('buildWeeklyRecap — body, cardio, nutrition, recovery', () => {
