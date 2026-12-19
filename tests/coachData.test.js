@@ -53,6 +53,19 @@ describe('buildCoachDataPack', () => {
     expect(pack).not.toHaveProperty('macros');
     expect(pack).toHaveProperty('workouts');
   });
+
+  test('marks exercises on a 2:1 cable machine with loadFactor 0.5', () => {
+    const store = seeded();
+    store.setItem(`machines_${u}`, JSON.stringify([
+      { id: 'm1', exercise: 'bench press', main: true, ratio: '2:1' },
+      { id: 'm2', exercise: 'back squat', main: true, ratio: '1:1' },
+    ]));
+    const pack = CoachData.buildCoachDataPack(store, u, undefined, NOW);
+    const bench = pack.workouts[1].exercises[0];
+    expect(bench).toMatchObject({ name: 'Bench Press', loadFactor: 0.5 });
+    expect(bench.sets).toEqual([{ w: 85, r: 5 }]); // stack number, as typed
+    expect(pack.workouts[0].exercises[0]).not.toHaveProperty('loadFactor');
+  });
 });
 
 describe('memory and settings', () => {

@@ -93,7 +93,7 @@
         const n = Math.max(reps.length, weights.length);
         if (n === 0) {
           // Legacy entries with only a set count and no per-set arrays.
-          for (let i = 0; i < _num(entry.sets); i++) fn({ day, entry, reps: 0, kg: 0 });
+          for (let i = 0; i < _num(entry.sets); i++) fn({ day, workout: w, entry, reps: 0, kg: 0 });
           return;
         }
         for (let i = 0; i < n; i++) {
@@ -101,7 +101,7 @@
           const r = _num(reps[i]);
           const wt = _num(weights[i]);
           if (r <= 0 && wt <= 0) continue;
-          fn({ day, entry, reps: r, kg: _toKg(wt, unit) });
+          fn({ day, workout: w, entry, reps: r, kg: _toKg(wt, unit) });
         }
       });
     });
@@ -116,7 +116,9 @@
       exercises.add(s.entry.exercise.trim().toLowerCase());
       sets++;
       reps += s.reps;
-      volumeKg += s.kg * s.reps;
+      // 2:1 cable machine: half the stack (machines.js entryLoadFactor).
+      const f = (typeof entryLoadFactor === 'function' ? entryLoadFactor(s.entry, s.workout) : 1);
+      volumeKg += s.kg * s.reps * f;
     });
     return { sessions: days.size, days, sets, reps, volumeKg, exercises: exercises.size };
   }
