@@ -698,8 +698,38 @@
 
   /* ── Wiring ──────────────────────────────────────────────── */
 
+  /* ── Time zone ───────────────────────────────────────────── */
+
+  // The device's IANA zone (e.g. "Europe/Amsterdam"), sent once per user and
+  // zone with PUT /me { tz } so a coach's scheduled messages go out at this
+  // person's local time. Kept server-side on the account, not the profile.
+  const TZ_KEY = 'tl_tz_synced_v1';
+  function deviceTimeZone() {
+    try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; }
+  }
+  let _tzInFlight = null;
+  async function syncTimeZone() {
+    const user = currentUser();
+    const tz = deviceTimeZone();
+    const ls = storage();
+    if (!user || !tz || !authHeaders().Authorization) return false;
+    const mark = user.toLowerCase() + '|' + tz;
+    if (ls && ls.getItem(TZ_KEY) === mark) return false;
+    if (_tzInFlight) return _tzInFlight;
+    _tzInFlight = api('PUT', '/me', { tz })
+      .then(() => { if (ls) ls.setItem(TZ_KEY, mark); return true; })
+      .catch(() => false)
+      .finally(() => { _tzInFlight = null; });
+    return _tzInFlight;
+  }
+
   function init() {
     if (typeof document === 'undefined' || !document.body) return;
+    // On start (already signed in) and after each login, which doesn't reload.
+    setTimeout(() => { syncTimeZone(); }, 1500);
+    if (typeof global.addEventListener === 'function') {
+      global.addEventListener('traininglog:user-changed', () => { setTimeout(() => { syncTimeZone(); }, 500); });
+    }
     scan(document.body);
     if (typeof MutationObserver === 'function') {
       new MutationObserver(records => {
@@ -730,6 +760,7 @@
     isBlocked,
     loadBlocked,
     setBlocked,
+    syncTimeZone,
   };
   global.Profiles = api_;
 
@@ -747,6 +778,7 @@
       _flush: flush,
       _request: request,
       _setPhotoHiddenByMe: setPhotoHiddenByMe,
+      _deviceTimeZone: deviceTimeZone,
     });
   }
 })(typeof window !== 'undefined' ? window : globalThis);
