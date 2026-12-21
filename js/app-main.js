@@ -3544,6 +3544,17 @@ function createExerciseCard(workoutIndex, entryIndex, entry, block = null, rawLo
     kickerRow.appendChild(trendBadge);
   }
 
+  // History: this lift's sessions in Progress → Exercise (lift-history.js).
+  if (window.SetComplete?.isPlannedWorkout(workouts[workoutIndex]) && typeof window.openExerciseHistory === 'function') {
+    const historyBtn = document.createElement('button');
+    historyBtn.type = 'button';
+    historyBtn.className = 'exercise-history-btn';
+    historyBtn.textContent = 'History';
+    historyBtn.setAttribute('aria-label', `${entry.exercise} history`);
+    historyBtn.addEventListener('click', () => window.openExerciseHistory(entry.exercise));
+    header.appendChild(historyBtn);
+  }
+
   const headerMenuButton = document.createElement('button');
   headerMenuButton.type = 'button';
   headerMenuButton.className = 'menu-button';
@@ -12703,6 +12714,9 @@ function renderExerciseChart(exerciseName, metric = 'weight') {
 
   const map = _buildExerciseMap();
 
+  const liftHistoryEl = container.querySelector('.ex-lift-history');
+  if (window.LiftHistory) window.LiftHistory.render(liftHistoryEl, exerciseName || null);
+
   // ── if no exercise selected, render a grid of mini-summary cards ──
   if (!exerciseName) {
     // show all-exercise summary cards
@@ -12779,6 +12793,8 @@ function renderExerciseChart(exerciseName, metric = 'weight') {
           tension: 0.35,
           fill: true,
         },
+        // The coach's planned weight, dashed amber (weight view only).
+        metric === 'weight' && window.LiftHistory ? window.LiftHistory.targetDataset(exerciseName, points) : null,
         trend ? {
           label: 'Trend',
           data: trend,
@@ -12796,7 +12812,7 @@ function renderExerciseChart(exerciseName, metric = 'weight') {
       maintainAspectRatio: false,
       interaction: { mode: 'index', intersect: false },
       plugins: {
-        legend: { display: trend !== null, labels: { boxWidth: 12, font: { size: 11 } } },
+        legend: { display: trend !== null || (metric === 'weight' && !!window.LiftHistory?.targetSeries(exerciseName, points)), labels: { boxWidth: 12, font: { size: 11 } } },
         tooltip: {
           callbacks: {
             label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y}${metric !== 'reps' ? ' ' + unit : ''}`
@@ -12908,6 +12924,9 @@ function renderExerciseProgress() {
 
     <!-- ── Summary strip ─────────────────────────── -->
     <div class="ex-chart-summary"></div>
+
+    <!-- ── Tiles + tagged sessions (src/js/lift-history.js) ── -->
+    <div class="ex-lift-history"></div>
 
     <!-- ── All-exercises mini card grid ─────────── -->
     <div class="ex-all-cards"></div>

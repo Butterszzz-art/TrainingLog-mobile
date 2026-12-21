@@ -149,6 +149,8 @@ const APP_SHELL = [
   '/src/js/set-compare-core.js',
   '/src/js/workout-summary-core.js',
   '/src/js/workout-summary.js',
+  '/src/js/lift-history-core.js',
+  '/src/js/lift-history.js',
   '/src/js/guide-core.js',
   '/src/js/guide-tours.js',
   '/src/js/coach-guide-core.js',
