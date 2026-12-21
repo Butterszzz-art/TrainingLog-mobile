@@ -3788,6 +3788,17 @@ function createSetRow(workoutIndex, entryIndex, entry, setIndex, displayNumber =
   unit.className = 'set-unit';
   unit.textContent = entry.unit || 'kg';
   weightWrapper.appendChild(unit);
+  // Plate calculator, as on the quick-log rows; Apply writes to this row's box.
+  if (planned && typeof window.openPlateCalculator === 'function') {
+    const plateBtn = document.createElement('button');
+    plateBtn.type = 'button';
+    plateBtn.className = 'set-plate-btn';
+    plateBtn.title = 'Plate calculator';
+    plateBtn.setAttribute('aria-label', `Set ${displayNumber} plate calculator`);
+    plateBtn.innerHTML = `<span class="ui-icon">${typeof ICONS !== 'undefined' && ICONS.dumbbell ? ICONS.dumbbell : ''}</span>`;
+    plateBtn.addEventListener('click', () => window.openPlateCalculator(setIndex, weightInput, { setNumber: displayNumber, unit: entry.unit || 'kg' }));
+    weightWrapper.appendChild(plateBtn);
+  }
   setRow.appendChild(weightWrapper);
 
   const repsWrapper = document.createElement('div');
