@@ -43,7 +43,8 @@
   }
 
   const PER_SET = ['repsArray', 'weightsArray', 'rpeArray', 'rirArray', 'dropsetArray', 'restPauseArray',
-    'unilateralArray', 'sideRepsArray', 'skippedArray', 'completedArray', 'setTypeArray', 'advancedArray'];
+    'unilateralArray', 'sideRepsArray', 'skippedArray', 'completedArray', 'setTypeArray', 'advancedArray', 'setCompare',
+    'plannedWeightsArray'];
 
   /** A copy of `entry` holding only its ticked sets (null when none). */
   function completedEntry(entry) {
@@ -257,6 +258,7 @@
 
     if (!completed) {
       delete entry.setAdvice;
+      stampSetCompare(workouts, wi, entry.exercise);
       _write(user, workouts);
       _rerender();
       return null;
@@ -285,6 +287,8 @@
     // Shown inside this exercise's card, above the next set (index.html
     // renderSetAdvice), instead of a toast at the top of the screen.
     stampSetAdvice(entry, advice, filled);
+    // "vs last time" chip under each ticked set (set-compare-core.js).
+    stampSetCompare(workouts, wi, entry.exercise);
 
     // Next-session advice, judged on the ticked sets.
     if (typeof global.suggestNextSession === 'function') {
@@ -323,6 +327,14 @@
       setTimeout(() => startRest(secs), 0);
     }
     return advice;
+  }
+
+  /** entry.setCompare for every set of `exercise` in workouts[wi], from the
+   * workouts already in memory. Fail-silent: no chip, never a broken tick. */
+  function stampSetCompare(workouts, wi, exercise) {
+    const core = global.SetCompareCore;
+    if (!core || typeof core.stampExercise !== 'function') return;
+    try { core.stampExercise(workouts, wi, exercise); } catch { /* chips are optional */ }
   }
 
   /**
@@ -423,7 +435,8 @@
       const out = Object.assign({}, e, { exercise: name });
       const id = idFor(name);
       if (id) out.exerciseId = id; else delete out.exerciseId;
-      ['nextSessionRecommendation', 'setAdvice', 'goal', 'repGoal', 'plannedBackoffWeight', 'replacedFrom'].forEach(k => delete out[k]);
+      ['nextSessionRecommendation', 'setAdvice', 'goal', 'repGoal', 'plannedBackoffWeight', 'replacedFrom',
+        'setCompare', 'plannedWeightsArray', 'plannedLighter'].forEach(k => delete out[k]);
       out.replacedFrom = e.replacedFrom || e.exercise;
       return out;
     };
@@ -467,7 +480,7 @@
   }
 
   const api = {
-    DEFAULT_REST_SECONDS, stampSetAdvice, dismissSetAdvice, fillPlannedSets, replaceExercise,
+    DEFAULT_REST_SECONDS, stampSetAdvice, stampSetCompare, dismissSetAdvice, fillPlannedSets, replaceExercise,
     isPlannedWorkout, completedEntry, completedView, completedWorkouts, nextOpenSet,
     applyBackoffWeight, plannedRestSeconds, restSecondsFor,
     completeSet, setSetRir, setSetRole, toggleEffort, isEffortOpen, startRest,

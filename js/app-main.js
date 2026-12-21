@@ -2071,6 +2071,10 @@ function editSetValue(workoutIndex, entryIndex, type, value, setIndex) {
     if (!Array.isArray(entry.restPauseArray)) entry.restPauseArray = [];
     entry.restPauseArray[setIndex] = !!value;
   }
+  // The set's numbers changed: so did its "vs last time" chip.
+  if ((type === 'rep' || type === 'weight') && typeof SetCompareCore !== 'undefined') {
+    SetCompareCore.stampExercise(workouts, workoutIndex, entry.exercise);
+  }
 
   localStorage.setItem(`workouts_${currentUser}`, JSON.stringify(workouts));
   renderWorkouts();
@@ -2667,6 +2671,11 @@ function addLogEntry() {
     intensity: computedMetrics.averageIntensity,
     oneRM: computedMetrics.estimated1RM
   };
+  // "vs last time" chip under each set of this lift (set-compare-core.js),
+  // from the workouts already in memory. Fail-silent inside.
+  if (typeof SetCompareCore !== 'undefined') {
+    SetCompareCore.stampExercise(workouts, activeWorkoutIndex, exercise);
+  }
 
   localStorage.setItem(`workouts_${_activeUser}`, JSON.stringify(workouts));
   // A name nothing local could place on a muscle group goes to the AI
@@ -3857,6 +3866,23 @@ function createSetRow(workoutIndex, entryIndex, entry, setIndex, displayNumber =
 
   wrapper.appendChild(setRow);
 
+  // "vs last time" chip(s), stamped when the set was logged (set-compare-core.js).
+  const setCompare = entry.setCompare?.[setIndex];
+  if (setCompare && typeof SetCompareCore !== 'undefined') {
+    const chips = SetCompareCore.chipsFor(setCompare, entry.unit || 'kg');
+    if (chips.length) {
+      const chipRow = document.createElement('div');
+      chipRow.className = 'set-chips';
+      chips.forEach(c => {
+        const chip = document.createElement('span');
+        chip.className = `set-chip set-chip--${c.tone}`;
+        chip.textContent = c.text;
+        chipRow.appendChild(chip);
+      });
+      wrapper.appendChild(chipRow);
+    }
+  }
+
   // Effort strip, as on the manual log form: reps left (RIR) and Top /
   // Back-off. Open on the set to do next, or on a ticked set via its RIR pill.
   if (planned && (opts.current || window.SetComplete.isEffortOpen(workoutIndex, entryIndex, setIndex))) {
@@ -4682,6 +4708,8 @@ function addSetToLog(workoutIndex, entryIndex, afterIndex = null) {
   insertAt(entry.rirArray, null);
   insertAt(entry.unilateralArray, false);
   insertAt(entry.sideRepsArray, null);
+  insertAt(entry.setCompare, null);
+  insertAt(entry.plannedWeightsArray, null);
 
   entry.sets = entry.repsArray.length;
 
@@ -4714,6 +4742,8 @@ function deleteSetFromLog(workoutIndex, entryIndex, setIndex) {
   removeAt('rirArray');
   removeAt('unilateralArray');
   removeAt('sideRepsArray');
+  removeAt('setCompare');
+  removeAt('plannedWeightsArray');
 
   entry.sets = entry.repsArray.length;
 
