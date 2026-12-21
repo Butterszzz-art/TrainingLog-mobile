@@ -162,6 +162,140 @@
     if (typeof global.resumeRestTimer === 'function') global.resumeRestTimer();
   }
 
+  // ── What's next (rest banner) ───────────────────────────────────
+
+  const REST_NEXT_KEY = 'tl_rest_next_v1';
+
+  function _fmtWeight(w) {
+    return String(Math.round(Number(w) * 100) / 100);
+  }
+
+  /** "8–10" from the plan's range ('8-10'), else the set's own reps. */
+  function _repsText(entry, setIndex) {
+    const range = String((entry && entry.repRange) || '').trim();
+    const m = /^(\d+)\s*[-–]\s*(\d+)$/.exec(range);
+    if (m && Number(m[2]) > Number(m[1])) return `${m[1]}–${m[2]}`;
+    if (/^\d+$/.test(range) && Number(range) > 0) return range;
+    const reps = _finite(entry && entry.repsArray && entry.repsArray[setIndex]);
+    return reps && reps > 0 ? String(reps) : '';
+  }
+
+  function _loadText(entry, setIndex, lastSetFor, position) {
+    const unit = (entry && entry.unit) || 'kg';
+    let weight = _finite(entry && entry.weightsArray && entry.weightsArray[setIndex]);
+    if (!(weight > 0) && typeof lastSetFor === 'function') {
+      try {
+        const last = lastSetFor(entry.exercise, position);
+        if (last && Number(last.weight) > 0) weight = Number(last.weight);
+      } catch { /* leave the weight out */ }
+    }
+    const reps = _repsText(entry, setIndex);
+    if (weight > 0) return reps ? `${_fmtWeight(weight)} ${unit} × ${reps}` : `${_fmtWeight(weight)} ${unit}`;
+    return reps ? `${reps} reps` : '';
+  }
+
+  /** Entry indexes of `entryIndex`'s exercise, in block order. */
+  function _blockIndexes(log, entryIndex) {
+    const entry = log[entryIndex];
+    const grouping = global.sessionGrouping;
+    if (grouping && typeof grouping.findBlockFor === 'function') {
+      try {
+        const block = grouping.findBlockFor(log, entry.exercise, entry.exerciseId);
+        if (block && Array.isArray(block.entryIndexes) && block.entryIndexes.includes(entryIndex)) return block.entryIndexes;
+      } catch { /* fall back to the name */ }
+    }
+    return log.map((e, i) => (e && _sameName(e.exercise, entry.exercise) ? i : -1)).filter(i => i !== -1);
+  }
+
+  /**
+   * What the rest banner says is next, after workout.log[entryIndex] set
+   * setIndex: "Set 3 · 80 kg × 8–10" (same lift), "Cable Fly · 17.5 kg ×
+   * 12–15" (next lift), or "Last set done · tap Finish". Weight: the set's
+   * planned / prefilled weight, else last session's (opts.lastSetFor(name,
+   * position) → { weight }), else left out. Reps: the plan's range, else the
+   * set's reps.
+   */
+  function nextUpLabel(workout, entryIndex, setIndex, opts) {
+    const o = opts || {};
+    const log = workout && Array.isArray(workout.log) ? workout.log : [];
+    if (!log[entryIndex]) return '';
+    const block = _blockIndexes(log, entryIndex);
+    const same = nextOpenSet(log, block);
+    if (same) {
+      const [ei, si] = same;
+      let number = 0;
+      for (const i of block) {
+        const n = Array.isArray(log[i] && log[i].repsArray) ? log[i].repsArray.length : 0;
+        if (i === ei) { number += si + 1; break; }
+        number += n;
+      }
+      const load = _loadText(log[ei], si, o.lastSetFor, number - 1);
+      return load ? `Set ${number} · ${load}` : `Set ${number}`;
+    }
+    // Next lift: the first open set after this one, then any left earlier.
+    const inBlock = new Set(block);
+    const order = log.map((_, i) => i).filter(i => !inBlock.has(i));
+    const after = order.filter(i => i > entryIndex).concat(order.filter(i => i < entryIndex));
+    for (const i of after) {
+      const next = nextOpenSet(log, [i]);
+      if (!next) continue;
+      const [ei, si] = next;
+      const entry = log[ei];
+      const load = _loadText(entry, si, o.lastSetFor, si);
+      const name = String(entry.exercise || '').trim() || 'Next exercise';
+      return load ? `${name} · ${load}` : name;
+    }
+    return 'Last set done · tap Finish';
+  }
+
+  /**
+   * Write the "Next · …" line on the rest banner (and keep it for the Lock
+   * Screen Live Activity). An empty label hides the line, so the banner never
+   * shows "Next ·" on its own.
+   */
+  function setRestNext(label) {
+    const text = String(label || '').trim();
+    try {
+      if (text) localStorage.setItem(REST_NEXT_KEY, JSON.stringify({ label: text, at: Date.now() }));
+      else localStorage.removeItem(REST_NEXT_KEY);
+    } catch { /* storage unavailable */ }
+    if (typeof document === 'undefined') return;
+    const pmEl = document.getElementById('restBannerNext');
+    if (pmEl) pmEl.textContent = text; // performance mode's line (CSS hides it when empty)
+    const el = document.getElementById('restBannerNextFull');
+    if (el) {
+      el.textContent = text;
+      const line = el.closest ? el.closest('.rest-banner-next') : null;
+      if (line) line.hidden = !text;
+    }
+    const la = global.LiveActivity;
+    if (la && typeof la.sync === 'function') { try { la.sync(); } catch { /* best effort */ } }
+  }
+
+  // Quick log outside performance mode: the next set is what the quick-log
+  // card is armed with (performance mode fills the banner itself).
+  function _onSetLoggedNext(e) {
+    const d = (e && e.detail) || {};
+    if (d.planned || _performanceModeActive()) return;
+    setTimeout(() => {
+      try {
+        const pm = global.PerformanceMode;
+        const exercise = document.getElementById('exercise');
+        const label = document.getElementById('qlLogBtnLabel');
+        const name = (exercise && exercise.value) || '';
+        const btn = (label && label.textContent) || '';
+        const text = pm && typeof pm.formatNextUp === 'function'
+          ? pm.formatNextUp(name, btn)
+          : String(name).trim();
+        setRestNext(text);
+      } catch { /* the banner works without it */ }
+    }, 0);
+  }
+
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('tl:set-logged', _onSetLoggedNext);
+  }
+
   // ── Storage ─────────────────────────────────────────────────────
 
   function _logUser() {
@@ -324,6 +458,17 @@
     // it; a rest length the lifter picked by hand always wins.
     if (!_performanceModeActive() || (plannedRestSeconds(entry, si) && !_manualRestPicked())) {
       const secs = restSecondsFor(entry, si, advice);
+      // "Next · Set 3 · 80 kg × 8–10" on the banner (performance mode
+      // writes its own).
+      if (!_performanceModeActive()) {
+        try {
+          const core = global.SetCompareCore;
+          const lastSetFor = core && typeof core.lastSetFor === 'function'
+            ? (exName, position) => core.lastSetFor(exName, position, workouts, wi)
+            : null;
+          setRestNext(nextUpLabel(workout, ei, si, { lastSetFor }));
+        } catch { /* the banner works without it */ }
+      }
       setTimeout(() => startRest(secs), 0);
     }
     return advice;
@@ -483,7 +628,7 @@
     DEFAULT_REST_SECONDS, stampSetAdvice, stampSetCompare, dismissSetAdvice, fillPlannedSets, replaceExercise,
     isPlannedWorkout, completedEntry, completedView, completedWorkouts, nextOpenSet,
     applyBackoffWeight, plannedRestSeconds, restSecondsFor,
-    completeSet, setSetRir, setSetRole, toggleEffort, isEffortOpen, startRest,
+    completeSet, setSetRir, setSetRole, toggleEffort, isEffortOpen, startRest, nextUpLabel, setRestNext, REST_NEXT_KEY,
   };
   global.SetComplete = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

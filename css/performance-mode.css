@@ -684,3 +684,11 @@ body.performance-mode #pmTimeBudget[hidden] { display: none; }
   color: var(--secondary-text);
 }
 .pm-budget-applied[hidden] { display: none; }
+
+/* "Next · …" outside performance mode sits under the time (set-complete.js
+   setRestNext); performance mode keeps its own line in the card head. */
+.rest-banner-next--full { display: block; max-width: 100%; }
+.rest-banner-next--full[hidden],
+body.performance-mode .rest-banner-next--full { display: none; }
+/* Never "Next ·" on its own. */
+.rest-banner-next:has(> span:empty) { display: none; }
