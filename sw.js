@@ -147,6 +147,8 @@ const APP_SHELL = [
   '/src/js/next-step-chips.js',
   '/src/js/overload-win.js',
   '/src/js/set-compare-core.js',
+  '/src/js/workout-summary-core.js',
+  '/src/js/workout-summary.js',
   '/src/js/guide-core.js',
   '/src/js/guide-tours.js',
   '/src/js/coach-guide-core.js',

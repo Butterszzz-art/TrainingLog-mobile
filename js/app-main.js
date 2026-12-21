@@ -5645,6 +5645,7 @@ async function completeWorkout() {
   const workouts = JSON.parse(localStorage.getItem(`workouts_${currentUser}`)) || [];
   const todaysWorkout = workouts.find(w => w.date === date);
   const latestWorkout = todaysWorkout || workouts[workouts.length - 1];
+  let _timing = null;
 
   if (typeof stopWorkoutTimerAndSave === 'function') {
     const meta = {};
@@ -5661,7 +5662,7 @@ async function completeWorkout() {
       if (units) meta.units = units;
     }
     try {
-      await stopWorkoutTimerAndSave(meta);
+      _timing = await stopWorkoutTimerAndSave(meta);
     } catch (err) {
       console.warn('Unable to stop workout timer', err);
     }
@@ -5684,6 +5685,18 @@ async function completeWorkout() {
   }
   renderWorkouts();
   renderWorkoutHistory();
+
+  // Today against last time (src/js/workout-summary.js). Everything is saved
+  // above, so a summary that fails to build changes nothing.
+  try {
+    if (window.WorkoutSummary) {
+      const saved = JSON.parse(localStorage.getItem(`workouts_${currentUser}`)) || [];
+      const idx = saved.findIndex(w => w && w.date === date);
+      if (idx !== -1) window.WorkoutSummary.open(idx, { durationMin: _timing && _timing.durationMin });
+    }
+  } catch (err) {
+    console.warn('Workout summary failed', err);
+  }
 }
 
 async function loadWorkoutsFromBackend() {
@@ -14651,11 +14664,12 @@ function showHistoryMiniTab(type) {
           const ok = await window.showConfirm('End this workout? The timer will stop and your session will be saved.', { confirmText: 'End workout', cancelText: 'Keep going' });
           if (!ok) return;
         }
+        let _stopped = null;
         if (typeof window.stopWorkoutTimerAndSave === 'function') {
           try {
             const maybePromise = window.stopWorkoutTimerAndSave();
             if (maybePromise && typeof maybePromise.catch === 'function') {
-              maybePromise.catch((err) => console.warn('Unable to stop workout timer via button', err));
+              _stopped = maybePromise.catch((err) => { console.warn('Unable to stop workout timer via button', err); return null; });
             }
           } catch (err) {
             console.warn('Unable to stop workout timer via button', err);
@@ -14668,12 +14682,28 @@ function showHistoryMiniTab(type) {
         renderWorkouts();
         if (typeof renderWorkoutHistory === 'function') renderWorkoutHistory();
 
-        if (typeof openSessionRatingModal === 'function') {
-          const _logUser = window.coachLoggingClient || currentUser;
-          const _workoutsForRating = JSON.parse(localStorage.getItem(`workouts_${_logUser}`)) || [];
-          const _ratingIdx = _findWorkoutIndexForRating(_workoutsForRating);
-          if (_ratingIdx !== -1) openSessionRatingModal(_ratingIdx);
-        }
+        const _logUser = window.coachLoggingClient || currentUser;
+        const _workoutsForRating = JSON.parse(localStorage.getItem(`workouts_${_logUser}`)) || [];
+        const _ratingIdx = _findWorkoutIndexForRating(_workoutsForRating);
+        const _openRating = () => {
+          if (typeof openSessionRatingModal === 'function' && _ratingIdx !== -1) openSessionRatingModal(_ratingIdx);
+        };
+        // Today against last time first (src/js/workout-summary.js), once the
+        // timer's save is done; the session rating follows when it closes.
+        // If the summary can't be built, finish exactly as before.
+        const _openSummary = (timing) => {
+          let shown = false;
+          try {
+            shown = _ratingIdx !== -1 && !!window.WorkoutSummary
+              && window.WorkoutSummary.open(_ratingIdx, { durationMin: timing && timing.durationMin, onClose: _openRating });
+          } catch (err) {
+            console.warn('Workout summary failed', err);
+            shown = false;
+          }
+          if (!shown) _openRating();
+        };
+        if (_stopped) _stopped.then(_openSummary, () => _openSummary(null));
+        else _openSummary(null);
 
         // Alt Machine/Alt Gym flags are single-session — reset them once the
         // workout they were tagging is actually done.
