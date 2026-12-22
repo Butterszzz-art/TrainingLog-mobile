@@ -1042,3 +1042,78 @@
   .ins-section > summary { padding: 0 10px; }
 }
 .ins-body #progressArchetypeSpotlight { padding: 0; border: 0; background: none; }
+
+/* ── Lift history under the Exercise chart (src/js/lift-history.js) ── */
+.ex-lift-history:empty { display: none; }
+.ex-lift-history { margin-top: 12px; }
+.lh-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.lh-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  min-width: 0;
+  border-radius: var(--radius-tight);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-soft);
+}
+.lh-tile-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.lh-tile-value { font-size: 17px; font-weight: 700; color: var(--text-color); font-variant-numeric: tabular-nums; }
+.lh-tile-value.is-up { color: #3cc882; }
+.lh-list { list-style: none; margin: 12px 0 0; padding: 0; }
+.lh-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--border-row); }
+.lh-row:first-child { border-top: 0; }
+.lh-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.lh-row-set { font-weight: 700; color: var(--text-color); font-variant-numeric: tabular-nums; }
+.lh-row-sub { font-size: 12.5px; color: var(--secondary-text); }
+.lh-row-chips { flex: none; display: flex; gap: 4px; }
+.lh-more,
+.lh-all-lifts {
+  display: block;
+  width: 100%;
+  margin: 10px 0 0;
+  min-height: 40px;
+  background: transparent;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-pill);
+  color: var(--secondary-text);
+  box-shadow: none;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.lh-all-lifts { border: 0; color: var(--primary-text); text-align: left; padding: 0; min-height: 44px; }
+.lh-lifts .sq-e1rm.is-up { color: #3cc882; }
+
+/* Libraries / All lifts rows are real buttons. */
+button.sq-row-btn {
+  width: 100%;
+  margin: 0;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--border-row);
+  border-radius: 0;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+button.sq-row-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+/* "History" on a planned exercise card. */
+.exercise-history-btn {
+  margin: 0 4px 0 auto;
+  padding: 4px 8px;
+  min-height: 32px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: var(--primary-text);
+  font-size: 12px;
+  font-weight: 600;
+}

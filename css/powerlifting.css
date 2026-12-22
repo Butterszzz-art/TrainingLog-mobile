@@ -518,3 +518,104 @@
 .meet-phase-dot { width: 12px; height: 12px; flex: none; border-radius: 50%; border: 2px solid var(--green-50); background: var(--pod-bg); }
 .meet-phase.is-active .meet-phase-dot { background: var(--green-90); border-color: var(--green-90); box-shadow: var(--glow-live); }
 .meet-phase.is-active .mx-row-title { color: var(--green-100); }
+
+/* ── Plate calculator: mode toggle, stepper, live result, barbell ── */
+.plate-calc-mode {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 3px;
+  margin-bottom: 12px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-recessed);
+  border: 1px solid var(--border-default);
+}
+.plate-calc-mode-btn {
+  margin: 0;
+  min-height: 36px;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--secondary-text);
+  border: 0;
+  box-shadow: none;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.plate-calc-mode-btn[aria-pressed="true"] { background: var(--elevated-bg); color: var(--text-color); }
+.plate-calc-stepper { display: flex; align-items: center; gap: 4px; }
+.plate-calc-stepper input { flex: 1; min-width: 0; text-align: center; }
+.plate-calc-step {
+  flex: none;
+  margin: 0;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: var(--radius-micro);
+  background: var(--surface-bg);
+  color: var(--text-color);
+  border: 1px solid var(--border-color);
+  box-shadow: none;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+.plate-calc-perside { margin-top: 0; font-weight: 700; font-size: 0.95rem; }
+.plate-calc-summary { color: var(--secondary-text); }
+.plate-calc-closest { color: rgba(198, 148, 79, 0.85); }
+.plate-calc-modal [hidden] { display: none !important; }
+
+/* Plates → weight picker */
+.plate-calc-picker {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.plate-calc-pick {
+  position: relative;
+  margin: 0;
+  min-height: 52px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border-radius: var(--radius-micro);
+  background: var(--surface-bg);
+  color: var(--text-color);
+  border: 1px solid var(--border-color);
+  box-shadow: none;
+  font-weight: 700;
+}
+.plate-calc-pick-bar { width: 70%; height: 5px; border-radius: 3px; }
+.plate-calc-pick-badge {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #3cc882;
+}
+.plate-calc-reverse-actions { display: flex; gap: 8px; margin-bottom: 10px; }
+.plate-calc-reverse-actions button { margin: 0; flex: 1; min-height: 40px; }
+
+/* Barbell drawing (aria-hidden; the per-side text is the accessible version) */
+.plate-calc-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 84px;
+  margin-bottom: 14px;
+}
+.pc-sleeve { display: flex; align-items: center; gap: 2px; height: 100%; min-width: 26px; }
+.pc-sleeve--left { justify-content: flex-end; }
+.pc-sleeve--left::before,
+.pc-sleeve--right::after { content: ""; width: 14px; height: 8px; background: #9aa3a0; border-radius: 2px; }
+.pc-sleeve--left::before { order: -1; }
+.pc-plate {
+  display: block;
+  width: 9px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+.pc-collar { width: 6px; height: 18px; background: #b8bfbc; border-radius: 2px; }
+.pc-shaft { flex: 1; max-width: 140px; height: 6px; background: #8a928f; }

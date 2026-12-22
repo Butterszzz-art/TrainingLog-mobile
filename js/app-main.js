@@ -2071,6 +2071,10 @@ function editSetValue(workoutIndex, entryIndex, type, value, setIndex) {
     if (!Array.isArray(entry.restPauseArray)) entry.restPauseArray = [];
     entry.restPauseArray[setIndex] = !!value;
   }
+  // The set's numbers changed: so did its "vs last time" chip.
+  if ((type === 'rep' || type === 'weight') && typeof SetCompareCore !== 'undefined') {
+    SetCompareCore.stampExercise(workouts, workoutIndex, entry.exercise);
+  }
 
   localStorage.setItem(`workouts_${currentUser}`, JSON.stringify(workouts));
   renderWorkouts();
@@ -2667,6 +2671,11 @@ function addLogEntry() {
     intensity: computedMetrics.averageIntensity,
     oneRM: computedMetrics.estimated1RM
   };
+  // "vs last time" chip under each set of this lift (set-compare-core.js),
+  // from the workouts already in memory. Fail-silent inside.
+  if (typeof SetCompareCore !== 'undefined') {
+    SetCompareCore.stampExercise(workouts, activeWorkoutIndex, exercise);
+  }
 
   localStorage.setItem(`workouts_${_activeUser}`, JSON.stringify(workouts));
   // A name nothing local could place on a muscle group goes to the AI
@@ -3535,6 +3544,17 @@ function createExerciseCard(workoutIndex, entryIndex, entry, block = null, rawLo
     kickerRow.appendChild(trendBadge);
   }
 
+  // History: this lift's sessions in Progress → Exercise (lift-history.js).
+  if (window.SetComplete?.isPlannedWorkout(workouts[workoutIndex]) && typeof window.openExerciseHistory === 'function') {
+    const historyBtn = document.createElement('button');
+    historyBtn.type = 'button';
+    historyBtn.className = 'exercise-history-btn';
+    historyBtn.textContent = 'History';
+    historyBtn.setAttribute('aria-label', `${entry.exercise} history`);
+    historyBtn.addEventListener('click', () => window.openExerciseHistory(entry.exercise));
+    header.appendChild(historyBtn);
+  }
+
   const headerMenuButton = document.createElement('button');
   headerMenuButton.type = 'button';
   headerMenuButton.className = 'menu-button';
@@ -3779,6 +3799,17 @@ function createSetRow(workoutIndex, entryIndex, entry, setIndex, displayNumber =
   unit.className = 'set-unit';
   unit.textContent = entry.unit || 'kg';
   weightWrapper.appendChild(unit);
+  // Plate calculator, as on the quick-log rows; Apply writes to this row's box.
+  if (planned && typeof window.openPlateCalculator === 'function') {
+    const plateBtn = document.createElement('button');
+    plateBtn.type = 'button';
+    plateBtn.className = 'set-plate-btn';
+    plateBtn.title = 'Plate calculator';
+    plateBtn.setAttribute('aria-label', `Set ${displayNumber} plate calculator`);
+    plateBtn.innerHTML = `<span class="ui-icon">${typeof ICONS !== 'undefined' && ICONS.dumbbell ? ICONS.dumbbell : ''}</span>`;
+    plateBtn.addEventListener('click', () => window.openPlateCalculator(setIndex, weightInput, { setNumber: displayNumber, unit: entry.unit || 'kg' }));
+    weightWrapper.appendChild(plateBtn);
+  }
   setRow.appendChild(weightWrapper);
 
   const repsWrapper = document.createElement('div');
@@ -3856,6 +3887,23 @@ function createSetRow(workoutIndex, entryIndex, entry, setIndex, displayNumber =
   setRow.appendChild(setMenuButton);
 
   wrapper.appendChild(setRow);
+
+  // "vs last time" chip(s), stamped when the set was logged (set-compare-core.js).
+  const setCompare = entry.setCompare?.[setIndex];
+  if (setCompare && typeof SetCompareCore !== 'undefined') {
+    const chips = SetCompareCore.chipsFor(setCompare, entry.unit || 'kg');
+    if (chips.length) {
+      const chipRow = document.createElement('div');
+      chipRow.className = 'set-chips';
+      chips.forEach(c => {
+        const chip = document.createElement('span');
+        chip.className = `set-chip set-chip--${c.tone}`;
+        chip.textContent = c.text;
+        chipRow.appendChild(chip);
+      });
+      wrapper.appendChild(chipRow);
+    }
+  }
 
   // Effort strip, as on the manual log form: reps left (RIR) and Top /
   // Back-off. Open on the set to do next, or on a ticked set via its RIR pill.
@@ -4682,6 +4730,8 @@ function addSetToLog(workoutIndex, entryIndex, afterIndex = null) {
   insertAt(entry.rirArray, null);
   insertAt(entry.unilateralArray, false);
   insertAt(entry.sideRepsArray, null);
+  insertAt(entry.setCompare, null);
+  insertAt(entry.plannedWeightsArray, null);
 
   entry.sets = entry.repsArray.length;
 
@@ -4714,6 +4764,8 @@ function deleteSetFromLog(workoutIndex, entryIndex, setIndex) {
   removeAt('rirArray');
   removeAt('unilateralArray');
   removeAt('sideRepsArray');
+  removeAt('setCompare');
+  removeAt('plannedWeightsArray');
 
   entry.sets = entry.repsArray.length;
 
@@ -5615,6 +5667,7 @@ async function completeWorkout() {
   const workouts = JSON.parse(localStorage.getItem(`workouts_${currentUser}`)) || [];
   const todaysWorkout = workouts.find(w => w.date === date);
   const latestWorkout = todaysWorkout || workouts[workouts.length - 1];
+  let _timing = null;
 
   if (typeof stopWorkoutTimerAndSave === 'function') {
     const meta = {};
@@ -5631,7 +5684,7 @@ async function completeWorkout() {
       if (units) meta.units = units;
     }
     try {
-      await stopWorkoutTimerAndSave(meta);
+      _timing = await stopWorkoutTimerAndSave(meta);
     } catch (err) {
       console.warn('Unable to stop workout timer', err);
     }
@@ -5654,6 +5707,18 @@ async function completeWorkout() {
   }
   renderWorkouts();
   renderWorkoutHistory();
+
+  // Today against last time (src/js/workout-summary.js). Everything is saved
+  // above, so a summary that fails to build changes nothing.
+  try {
+    if (window.WorkoutSummary) {
+      const saved = JSON.parse(localStorage.getItem(`workouts_${currentUser}`)) || [];
+      const idx = saved.findIndex(w => w && w.date === date);
+      if (idx !== -1) window.WorkoutSummary.open(idx, { durationMin: _timing && _timing.durationMin });
+    }
+  } catch (err) {
+    console.warn('Workout summary failed', err);
+  }
 }
 
 async function loadWorkoutsFromBackend() {
@@ -12649,6 +12714,9 @@ function renderExerciseChart(exerciseName, metric = 'weight') {
 
   const map = _buildExerciseMap();
 
+  const liftHistoryEl = container.querySelector('.ex-lift-history');
+  if (window.LiftHistory) window.LiftHistory.render(liftHistoryEl, exerciseName || null);
+
   // ── if no exercise selected, render a grid of mini-summary cards ──
   if (!exerciseName) {
     // show all-exercise summary cards
@@ -12725,6 +12793,8 @@ function renderExerciseChart(exerciseName, metric = 'weight') {
           tension: 0.35,
           fill: true,
         },
+        // The coach's planned weight, dashed amber (weight view only).
+        metric === 'weight' && window.LiftHistory ? window.LiftHistory.targetDataset(exerciseName, points) : null,
         trend ? {
           label: 'Trend',
           data: trend,
@@ -12742,7 +12812,7 @@ function renderExerciseChart(exerciseName, metric = 'weight') {
       maintainAspectRatio: false,
       interaction: { mode: 'index', intersect: false },
       plugins: {
-        legend: { display: trend !== null, labels: { boxWidth: 12, font: { size: 11 } } },
+        legend: { display: trend !== null || (metric === 'weight' && !!window.LiftHistory?.targetSeries(exerciseName, points)), labels: { boxWidth: 12, font: { size: 11 } } },
         tooltip: {
           callbacks: {
             label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y}${metric !== 'reps' ? ' ' + unit : ''}`
@@ -12854,6 +12924,9 @@ function renderExerciseProgress() {
 
     <!-- ── Summary strip ─────────────────────────── -->
     <div class="ex-chart-summary"></div>
+
+    <!-- ── Tiles + tagged sessions (src/js/lift-history.js) ── -->
+    <div class="ex-lift-history"></div>
 
     <!-- ── All-exercises mini card grid ─────────── -->
     <div class="ex-all-cards"></div>
@@ -14621,11 +14694,12 @@ function showHistoryMiniTab(type) {
           const ok = await window.showConfirm('End this workout? The timer will stop and your session will be saved.', { confirmText: 'End workout', cancelText: 'Keep going' });
           if (!ok) return;
         }
+        let _stopped = null;
         if (typeof window.stopWorkoutTimerAndSave === 'function') {
           try {
             const maybePromise = window.stopWorkoutTimerAndSave();
             if (maybePromise && typeof maybePromise.catch === 'function') {
-              maybePromise.catch((err) => console.warn('Unable to stop workout timer via button', err));
+              _stopped = maybePromise.catch((err) => { console.warn('Unable to stop workout timer via button', err); return null; });
             }
           } catch (err) {
             console.warn('Unable to stop workout timer via button', err);
@@ -14638,12 +14712,28 @@ function showHistoryMiniTab(type) {
         renderWorkouts();
         if (typeof renderWorkoutHistory === 'function') renderWorkoutHistory();
 
-        if (typeof openSessionRatingModal === 'function') {
-          const _logUser = window.coachLoggingClient || currentUser;
-          const _workoutsForRating = JSON.parse(localStorage.getItem(`workouts_${_logUser}`)) || [];
-          const _ratingIdx = _findWorkoutIndexForRating(_workoutsForRating);
-          if (_ratingIdx !== -1) openSessionRatingModal(_ratingIdx);
-        }
+        const _logUser = window.coachLoggingClient || currentUser;
+        const _workoutsForRating = JSON.parse(localStorage.getItem(`workouts_${_logUser}`)) || [];
+        const _ratingIdx = _findWorkoutIndexForRating(_workoutsForRating);
+        const _openRating = () => {
+          if (typeof openSessionRatingModal === 'function' && _ratingIdx !== -1) openSessionRatingModal(_ratingIdx);
+        };
+        // Today against last time first (src/js/workout-summary.js), once the
+        // timer's save is done; the session rating follows when it closes.
+        // If the summary can't be built, finish exactly as before.
+        const _openSummary = (timing) => {
+          let shown = false;
+          try {
+            shown = _ratingIdx !== -1 && !!window.WorkoutSummary
+              && window.WorkoutSummary.open(_ratingIdx, { durationMin: timing && timing.durationMin, onClose: _openRating });
+          } catch (err) {
+            console.warn('Workout summary failed', err);
+            shown = false;
+          }
+          if (!shown) _openRating();
+        };
+        if (_stopped) _stopped.then(_openSummary, () => _openSummary(null));
+        else _openSummary(null);
 
         // Alt Machine/Alt Gym flags are single-session — reset them once the
         // workout they were tagging is actually done.

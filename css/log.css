@@ -2530,3 +2530,30 @@
   justify-content: center;
   padding: 6px 4px;
 }
+
+/* ── "vs last time" chips under a logged set (set-compare-core.js) ── */
+.set-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 2px 0 4px 28px;
+}
+.set-chip {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  border-radius: 6px;
+  padding: 2px 7px;
+  white-space: nowrap;
+}
+.set-chip--up {
+  color: #3cc882;
+  background: rgba(60, 200, 130, 0.12);
+}
+.set-chip--same,
+.set-chip--down {
+  color: #b5c0ba;
+  background: var(--elevated-bg, #18231e);
+}
