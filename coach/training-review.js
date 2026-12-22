@@ -128,6 +128,21 @@
     return ((e1rm(a, now.unit) - was) / was) * 100;
   }
 
+  /**
+   * True when a drop is covered by effort: both best sets have an RIR, this
+   * one was stopped further from failure, and counting the reps left in
+   * reserve the lift isn't down by LOOK any more.
+   */
+  function easier(now, then) {
+    const a = bestSet(now);
+    const b = bestSet(then);
+    const has = s => s && s.rir !== null && s.rir !== undefined;
+    if (!has(a) || !has(b) || a.rir <= b.rir) return false;
+    const full = (s, unit) => ({ unit, sets: [{ ...s, reps: s.reps + s.rir }] });
+    const pct = change(full(a, now.unit), full(b, then.unit));
+    return pct !== null && pct > LOOK;
+  }
+
   const kindOf = pct => (pct === null ? 'none' : pct >= HELD ? 'up' : pct <= -HELD ? 'down' : 'held');
 
   /** The training day a session belongs to. Default titles say nothing. */
@@ -199,6 +214,9 @@
           // One comparison isn't a trend: only when the block goes back further.
           blockPct: first && first !== last ? change(lift, first.lift) : null,
           look: pct !== null && pct <= LOOK,
+          easier: pct !== null && pct <= LOOK && easier(lift, last.lift),
+          // The time before that was a drop as well.
+          again: pct !== null && pct <= LOOK && before.length > 1 && (p => p !== null && p <= LOOK)(change(last.lift, before[before.length - 2].lift)),
         };
         lifts.push(row);
         return row;
@@ -228,18 +246,25 @@
         Object.values(muscles).forEach(m => { m.average = round1((totals[m.muscle] || 0) / averageWeeks); });
       }
     }
-    const muscleList = Object.values(muscles)
-      .map(m => ({ ...m, short: !!planned && m.planned > 0 && m.sets < m.planned * LOW_VOLUME }))
-      .sort((a, b) => (a.muscle === 'other') - (b.muscle === 'other') || (b.planned || b.sets) - (a.planned || a.sets) || a.muscle.localeCompare(b.muscle));
-
-    // Planned days nobody logged, by name. Skipped when a session has no
-    // name: it could be any of them.
-    let missed = [];
+    // Planned days nobody logged. Skipped when a session has no name: it
+    // could be any of them.
+    let missedDays = [];
     if (planned && sessions.length < planned.length && inWindow.every(s => dayName(s))) {
       const done = inWindow.map(s => norm(dayName(s)));
-      missed = planned.filter(d => { const i = done.indexOf(norm(d.label)); if (i >= 0) done.splice(i, 1); return i < 0; }).map(d => d.label);
-      if (missed.length > planned.length - sessions.length) missed = [];
+      missedDays = planned.filter(d => { const i = done.indexOf(norm(d.label)); if (i >= 0) done.splice(i, 1); return i < 0; });
+      if (missedDays.length > planned.length - sessions.length) missedDays = [];
     }
+    const missed = missedDays.map(d => d.label);
+    // Is a muscle only short because of days that weren't logged? Also yes
+    // when a day is missing and there's no telling which.
+    const unknownDay = !!planned && sessions.length < planned.length && !missedDays.length;
+    const onMissed = {};
+    missedDays.forEach(d => d.exercises.forEach(e => { const m = muscleOf(e.name); onMissed[m] = (onMissed[m] || 0) + e.sets; }));
+    const fromMissedDays = m => unknownDay || (!!onMissed[m.muscle] && m.sets >= (m.planned - onMissed[m.muscle]) * LOW_VOLUME);
+
+    const muscleList = Object.values(muscles)
+      .map(m => ({ ...m, short: !!planned && m.planned > 0 && m.sets < m.planned * LOW_VOLUME, ...(planned ? { missedDays: fromMissedDays(m) } : {}) }))
+      .sort((a, b) => (a.muscle === 'other') - (b.muscle === 'other') || (b.planned || b.sets) - (a.planned || a.sets) || a.muscle.localeCompare(b.muscle));
 
     const position = plan ? plan.at(end) : null;
     const rirs = planned ? planned.flatMap(d => d.exercises.flatMap(e => [e.rir, e.lastSetRir])).filter(r => r !== null && r !== undefined && r !== '').map(Number).filter(Number.isFinite) : [];
@@ -291,12 +316,14 @@
       + '<button type="button" class="bulk-action-btn bulk-action-btn--ghost" data-tr="prev"' + (addDays(r.from, -1) < earliest ? ' disabled' : '') + '>‹ Earlier</button>'
       + '<button type="button" class="bulk-action-btn bulk-action-btn--ghost" data-tr="next"' + (atEnd ? ' disabled' : '') + '>Later ›</button>'
       + (atEnd ? '' : '<button type="button" class="bulk-action-btn bulk-action-btn--ghost" data-tr="today">Last 7 days</button>')
-      + '<button type="button" class="bulk-action-btn bulk-action-btn--ghost" data-tr="refresh">Refresh</button></div></div>';
+      + '<button type="button" class="bulk-action-btn bulk-action-btn--ghost" data-tr="refresh">Refresh</button>'
+      + '<button type="button" class="bulk-action-btn" data-tr="report">PDF report</button></div></div>';
   }
 
-  function contextHtml(r, client) {
+  /** [[label, value]] for the line under the dates. */
+  function context(r, client) {
     const items = [];
-    const add = (label, value) => { if (value) items.push('<div><span>' + label + '</span><b>' + esc(value) + '</b></div>'); };
+    const add = (label, value) => { if (value) items.push([label, value]); };
     const p = r.position;
     add('Phase', client.trainingMode);
     add('Program', r.programName || client.activeProgramName);
@@ -306,6 +333,11 @@
     }
     if (r.targetRir) add('Target effort', (r.targetRir[0] === r.targetRir[1] ? r.targetRir[0] : r.targetRir[0] + '–' + r.targetRir[1]) + ' RIR');
     add('Other gyms / machines', r.places.slice(0, 3).join(', ') + (r.places.length > 3 ? ' +' + (r.places.length - 3) : ''));
+    return items;
+  }
+
+  function contextHtml(r, client) {
+    const items = context(r, client).map(([label, value]) => '<div><span>' + label + '</span><b>' + esc(value) + '</b></div>');
     return items.length ? '<div class="tr-context">' + items.join('') + '</div>' : '';
   }
 
@@ -398,22 +430,27 @@
   /** The whole tab. o: { log, client, plan, end, today, filter, muscleOf, helpers } */
   // o.log is null when there are no workouts to show; o.logNote (HTML) then
   // says why. o.activity (HTML, activity-review.js) goes above the sessions.
+  // o.points(review or null) returns the "What to raise" card (review-points.js).
   function html(o) {
     const activity = o.activity || '';
+    const points = r => (o.points ? o.points(r) : '');
     if (!o.log) {
       const from = addDays(o.end, 1 - WINDOW);
-      return barHtml({ from, to: o.end }, o.today, o.earliest || from) + (o.logNote || '') + activity;
+      return barHtml({ from, to: o.end }, o.today, o.earliest || from) + points(null) + (o.logNote || '') + activity;
     }
     const r = build({ sessions: o.log.sessions, end: o.end, today: o.today, plan: o.plan, muscleOf: o.muscleOf });
     const bar = barHtml(r, o.today, o.log.from);
     if (!r.sessions.length) {
       const last = o.log.sessions.find(s => s.date <= o.end);
-      return bar + '<div class="d-card"><p class="ws-empty-note">No workouts logged in these 7 days.' + (last ? ' The last one before that was on ' + esc(fmtDay(last.date)) + '.' : '')
+      return bar + points(r) + '<div class="d-card"><p class="ws-empty-note">No workouts logged in these 7 days.' + (last ? ' The last one before that was on ' + esc(fmtDay(last.date)) + '.' : '')
         + (r.totals.plannedSessions ? ' ' + plural(r.totals.plannedSessions, 'session') + ' planned.' : '') + '</p></div>' + activity;
     }
-    return bar + contextHtml(r, o.client || {}) + tilesHtml(r, o.helpers) + musclesHtml(r, o.helpers) + progressionHtml(r, o.filter || 'all', o.helpers) + activity + sessionsHtml(r, o.helpers)
+    return bar + contextHtml(r, o.client || {}) + tilesHtml(r, o.helpers) + points(r) + musclesHtml(r, o.helpers) + progressionHtml(r, o.filter || 'all', o.helpers) + activity + sessionsHtml(r, o.helpers)
       + (o.log.truncated ? '<p class="ws-empty-note">Only the newest workouts are loaded, so older comparisons can be missing.</p>' : '');
   }
 
-  return { WINDOW, addDays, localIso, makePlan, build, bestSet, change, html };
+  // Shared wording for review-report.js.
+  const text = { pct: pctText, set: setText, sets: setsText, dayName, label: row => LABEL[row.kind] };
+
+  return { WINDOW, addDays, localIso, makePlan, build, bestSet, change, context, text, html };
 });
