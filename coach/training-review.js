@@ -316,12 +316,14 @@
       + '<button type="button" class="bulk-action-btn bulk-action-btn--ghost" data-tr="prev"' + (addDays(r.from, -1) < earliest ? ' disabled' : '') + '>‹ Earlier</button>'
       + '<button type="button" class="bulk-action-btn bulk-action-btn--ghost" data-tr="next"' + (atEnd ? ' disabled' : '') + '>Later ›</button>'
       + (atEnd ? '' : '<button type="button" class="bulk-action-btn bulk-action-btn--ghost" data-tr="today">Last 7 days</button>')
-      + '<button type="button" class="bulk-action-btn bulk-action-btn--ghost" data-tr="refresh">Refresh</button></div></div>';
+      + '<button type="button" class="bulk-action-btn bulk-action-btn--ghost" data-tr="refresh">Refresh</button>'
+      + '<button type="button" class="bulk-action-btn" data-tr="report">PDF report</button></div></div>';
   }
 
-  function contextHtml(r, client) {
+  /** [[label, value]] for the line under the dates. */
+  function context(r, client) {
     const items = [];
-    const add = (label, value) => { if (value) items.push('<div><span>' + label + '</span><b>' + esc(value) + '</b></div>'); };
+    const add = (label, value) => { if (value) items.push([label, value]); };
     const p = r.position;
     add('Phase', client.trainingMode);
     add('Program', r.programName || client.activeProgramName);
@@ -331,6 +333,11 @@
     }
     if (r.targetRir) add('Target effort', (r.targetRir[0] === r.targetRir[1] ? r.targetRir[0] : r.targetRir[0] + '–' + r.targetRir[1]) + ' RIR');
     add('Other gyms / machines', r.places.slice(0, 3).join(', ') + (r.places.length > 3 ? ' +' + (r.places.length - 3) : ''));
+    return items;
+  }
+
+  function contextHtml(r, client) {
+    const items = context(r, client).map(([label, value]) => '<div><span>' + label + '</span><b>' + esc(value) + '</b></div>');
     return items.length ? '<div class="tr-context">' + items.join('') + '</div>' : '';
   }
 
@@ -442,5 +449,8 @@
       + (o.log.truncated ? '<p class="ws-empty-note">Only the newest workouts are loaded, so older comparisons can be missing.</p>' : '');
   }
 
-  return { WINDOW, addDays, localIso, makePlan, build, bestSet, change, html };
+  // Shared wording for review-report.js.
+  const text = { pct: pctText, set: setText, sets: setsText, dayName, label: row => LABEL[row.kind] };
+
+  return { WINDOW, addDays, localIso, makePlan, build, bestSet, change, context, text, html };
 });

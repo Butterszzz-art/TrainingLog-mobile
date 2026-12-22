@@ -2621,6 +2621,7 @@ function renderTraining(c) {
       return;
     }
     if (b.dataset.tr === 'message') return void draftFromPoints(c, view);
+    if (b.dataset.tr === 'report') return void openTrainingReport(c, view);
     if (!b.dataset.trFilter) view.off = [];
     const today = TR.localIso(new Date());
     const end = view.end || today;
@@ -2662,6 +2663,7 @@ function renderTraining(c) {
       const act = activity.data ? window.ActivityReview.build({ activity: activity.data, end, today }) : null;
       if (!review && !act) return '';
       const points = window.ReviewPoints.build({ review, activity: act, checkIn: c.latestCheckInData });
+      view.report = { review, activity: act };
       view.draft = { points, first, from: (review || act).from, to: (review || act).to };
       return window.ReviewPoints.html({ points, off: view.off, helpers });
     },
@@ -2671,6 +2673,19 @@ function renderTraining(c) {
     activity: activity.data ? window.ActivityReview.html({ activity: activity.data, end, today, helpers })
       : card(noActivity ? first + ' hasn’t shared their cardio and steps with you. They can turn it on in Settings → Your Coach → Cardio and steps.' : activity.message),
   });
+}
+
+// The 7 days on screen as a page to save as PDF (review-report.js), with the
+// ticked points as the coach's notes.
+function openTrainingReport(c, view) {
+  if (!view.report || !view.draft) return;
+  const opened = window.ReviewReport.open({
+    ...view.report,
+    name: c.clientName || 'Client',
+    context: view.report.review ? window.TrainingReview.context(view.report.review, c) : [],
+    points: view.draft.points.filter(p => !(view.off || []).includes(p.id)),
+  });
+  if (!opened) alert('Your browser blocked the report. Allow pop-ups for this site and try again.');
 }
 
 // The ticked points as a message draft in Messages; the coach edits and sends.
