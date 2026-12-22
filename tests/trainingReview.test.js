@@ -140,3 +140,10 @@ describe('the page', () => {
     expect(html([data[0]])).toContain('The last one before that was on 14 Dec');
   });
 });
+
+test('cardio and steps stay on the page without workouts', () => {
+  const TR = require('../coach/training-review.js');
+  const out = TR.html({ log: null, logNote: '<p>none</p>', activity: '<i>steps</i>', end: '2026-12-22', today: '2026-12-22', earliest: '2026-09-02' });
+  expect(out).toContain('7-day training review');
+  expect(out).toContain('<p>none</p><i>steps</i>');
+});

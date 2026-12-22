@@ -27,6 +27,7 @@
 
   const SHARE_THROTTLE_MS = 15 * 60 * 1000;
   const SHARE_DAYS_BODYWEIGHT = 120;
+  const SHARE_DAYS_STEPS = 112;
   const SHARE_WEEKS = 8;
   const CHECKIN_PREFIX = 'tl_checkins_v1_';
 
@@ -189,6 +190,29 @@
     try { return typeof require === 'function' ? require('./checkin-detail.js') : null; } catch (_e) { return null; }
   }
 
+  /** { 'YYYY-MM-DD': steps }. The step ring's own count (dailySteps), or the
+   * tracker's history (activitySync_<user>) where that is higher: the ring
+   * keeps whatever it showed when the app was last open that day. */
+  function dailySteps(store, username, now) {
+    const from = new Date(now);
+    from.setDate(from.getDate() - SHARE_DAYS_STEPS);
+    const fromIso = isoDay(from);
+    const out = {};
+    const add = (day, value) => {
+      const n = Math.round(Number(value));
+      if (/^\d{4}-\d{2}-\d{2}$/.test(day) && day >= fromIso && day <= isoDay(now) && n > 0) out[day] = Math.max(out[day] || 0, n);
+    };
+    Object.entries(readJSON(store, 'dailySteps', {}) || {}).forEach(([day, n]) => add(day, n));
+    Object.entries(readJSON(store, `activitySync_${username}`, {}) || {}).forEach(([day, a]) => add(day, a && a.steps));
+    return out;
+  }
+
+  // Only a goal the client set; the app's 10,000 default isn't one.
+  function stepsGoal(store, username) {
+    const s = readJSON(store, `settings_${username}`, {});
+    return numOrNull(s && s.profile && s.profile.goals && s.profile.goals.stepsTarget);
+  }
+
   function buildShareSnapshot(store, username, nowInput) {
     const now = nowInput instanceof Date ? nowInput : new Date(nowInput || Date.now());
     const checkIns = arr(readJSON(store, CHECKIN_PREFIX + username, []))
@@ -238,7 +262,8 @@
       compliancePercent: compliancePercent(weekly, program && program.perWeek, program && program.startDate),
       activeProgramName: (program && program.name) || '',
       activeProgramId: (program && program.id) || '',
-      activeProgramStartDate: (program && program.startDate) || ''
+      activeProgramStartDate: (program && program.startDate) || '',
+      activity: { steps: dailySteps(store, username, now), stepsGoal: stepsGoal(store, username) }
     };
   }
 
@@ -605,6 +630,9 @@
     if (!opts.force && Date.now() - last < SHARE_THROTTLE_MS) return;
     try {
       const snapshot = buildShareSnapshot(root.localStorage, user(), new Date());
+      // Steps only leave the phone once the client said yes.
+      const sharing = await sharingNow();
+      if (!sharing || sharing.activity !== true) delete snapshot.activity;
       const data = await api$('POST', '/api/client/coach-share', snapshot);
       root.localStorage.setItem(shareKey(), String(Date.now()));
       if (data.coaches === 0) root.localStorage.setItem(linkKey(), 'false');
@@ -793,7 +821,7 @@
     else if (activeNow.size) root.localStorage.setItem(checkInEveryKey(), '7');
     else root.localStorage.removeItem(checkInEveryKey());
     state.videos = (videos && videos.videos) || [];
-    state.sharing = (sharing && sharing.sharing) || state.sharing || { checkIns: true, bodyweight: true, workouts: true, workoutLogs: false, nutrition: false };
+    state.sharing = (sharing && sharing.sharing) || state.sharing || { checkIns: true, bodyweight: true, workouts: true, workoutLogs: false, activity: false, nutrition: false };
     state.decided = (sharing && sharing.decided) || state.decided;
     if (planRes && planRes.ok) { state.plan = planRes.plan || null; state.planLoaded = true; }
     state.loadedAt = Date.now();
@@ -1159,26 +1187,33 @@
     }
   }
 
-  // ── Full workout log sharing (asked once) ────────────────────────
+  // ── Full workouts, cardio and steps (asked once) ─────────────────
   // Also opt-in. The Home card asks while a client with an active coach
-  // hasn't answered. `decided.workoutLogs` is missing on a server without
-  // the switch, so nothing is asked there.
+  // hasn't answered: one question for both switches, or for the one still
+  // open. A key missing from `decided` is a server without that switch, so
+  // it isn't asked about there.
   function coachWorkoutLogAsk() {
     const active = state.invites.filter(i => i.status === 'active');
-    if (!active.length || !state.decided || state.decided.workoutLogs !== false) return null;
+    if (!active.length || !state.decided) return null;
     if (state.sharing && state.sharing.workouts === false) return null; // said no to workouts already
-    return { coachName: active.map(i => i.coachUsername).filter(Boolean).join(' & ') || 'your coach' };
+    const keys = ['workoutLogs', 'activity'].filter(k => state.decided[k] === false);
+    return keys.length ? { keys, coachName: active.map(i => i.coachUsername).filter(Boolean).join(' & ') || 'your coach' } : null;
   }
 
+  const askName = keys => (keys.length > 1 ? 'full workouts, cardio and steps' : keys[0] === 'activity' ? 'cardio and steps' : 'full workouts');
+
   async function answerCoachWorkoutLogShare(yes) {
+    const ask = coachWorkoutLogAsk();
+    if (!ask) return true;
     try {
-      const data = await api$('PUT', '/api/client/coach-sharing', { workoutLogs: !!yes });
+      const data = await api$('PUT', '/api/client/coach-sharing', Object.fromEntries(ask.keys.map(k => [k, !!yes])));
       state.sharing = data.sharing;
-      state.decided = data.decided || { ...(state.decided || {}), workoutLogs: true };
+      state.decided = data.decided || { ...(state.decided || {}), ...Object.fromEntries(ask.keys.map(k => [k, true])) };
       doc.dispatchEvent(new CustomEvent('pc:coach-sharing-changed'));
       if (doc.getElementById('yourCoachSection')) render();
       renderHome();
-      toast(yes ? 'Your coach can now see your full workouts.' : 'Your sets stay private. You can change this in Your Coach.', yes ? 'success' : undefined);
+      toast(yes ? `Your coach can now see your ${askName(ask.keys)}.` : 'These stay private. You can change this in Your Coach.', yes ? 'success' : undefined);
+      if (yes && ask.keys.includes('activity')) pushShare({ force: true }); // steps are sent from the phone
       return true;
     } catch (err) {
       toast(err.message || 'Could not update sharing.', 'error');
@@ -1189,10 +1224,15 @@
   function workoutLogAskHtml() {
     const ask = coachWorkoutLogAsk();
     if (!ask) return '';
+    const sub = [
+      ask.keys.includes('workoutLogs') ? 'They\'d see every exercise, set, weight, rep and effort score you log, session length and ratings, and the names of other gyms or machines.' : '',
+      ask.keys.includes('activity') ? 'They\'d see each cardio session (time, distance, calories, heart rate, effort) and your steps per day, including from a tracker or Apple Health you connected.' : '',
+      `Not your notes. ${ask.keys.length > 1 ? 'You can switch each one on or off' : 'You can change this'} any time in Your Coach.`,
+    ].filter(Boolean).join(' ');
     return `
-        <div class="food-share-ask yc-log-ask" role="group" aria-label="Share full workouts">
-          <p class="food-share-q">Share your full workouts with ${esc(ask.coachName)}?</p>
-          <p class="food-share-sub">They'd see every exercise, set, weight, rep and effort score you log, session length and ratings, and the names of other gyms or machines. Not your workout notes. Right now they only see totals. You can change this any time in Your Coach.</p>
+        <div class="food-share-ask yc-log-ask" role="group" aria-label="Share ${askName(ask.keys)}">
+          <p class="food-share-q">Share your ${askName(ask.keys)} with ${esc(ask.coachName)}?</p>
+          <p class="food-share-sub">${sub}</p>
           <div class="food-share-actions">
             <button type="button" class="food-add-btn" data-yc-log-share="yes">Share</button>
             <button type="button" class="food-share-no" data-yc-log-share="no">No thanks</button>
@@ -1375,6 +1415,7 @@
       ${switchRow('bodyweight', 'Bodyweight', 'Your weigh-ins from the last 4 months')}
       ${switchRow('workouts', 'Workouts', 'Sessions per week, sets per muscle and how closely you follow your program')}
       ${switchRow('workoutLogs', 'Full workouts', 'Every exercise, set, weight, rep and effort score you log (off until you turn it on; needs Workouts on)', 'workouts')}
+      ${switchRow('activity', 'Cardio and steps', 'Each cardio session you log or your tracker adds (time, distance, calories, heart rate, effort) and your steps per day (off until you turn it on)')}
       ${switchRow('nutrition', 'Food log', 'Foods, amounts and macros you log, day by day (off until you turn it on)')}
       ${switchRow('photos', 'Progress photos', 'Front, side and back photos and posing photos on your check-ins. Kept for your last 12 check-ins; turning this off deletes them from your coach')}` : '';
 
@@ -1853,7 +1894,7 @@
         if (data.decided) state.decided = data.decided;
         // Full workouts depends on Workouts, and Home may still be asking.
         if (key === 'workouts') render();
-        if (key === 'workouts' || key === 'workoutLogs') renderHome();
+        if (key === 'workouts' || key === 'workoutLogs' || key === 'activity') renderHome();
         // Photos (or check-ins) off deletes the photos on the server, so the
         // next yes sends them all again.
         if (!next && (key === 'photos' || key === 'checkIns')) root.localStorage.removeItem(photoSentKey());

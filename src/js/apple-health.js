@@ -10,7 +10,9 @@
    that data from /api/activity-sync/* (Google Health on the server).
    While Apple Health is connected, the bridge asks this module first
    (handles / respond), and gets the same JSON shapes, built on the
-   phone from HealthKit. Nothing leaves the phone.
+   phone from HealthKit. Synced workouts
+   join the cardio log, which cloud-sync.js backs up; steps go to a coach
+   only if the client shares them (client-coaching.js).
 
    Food import on iOS goes through health-nutrition.js, which talks to
    the same plugin directly.

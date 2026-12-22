@@ -2562,13 +2562,15 @@ async function mountMealPlanner(c) {
   });
 }
 
-// ── Training review (GET /api/coach/workout-log/:clientId) ────
-// The client's full workouts, loaded when the Training tab is opened. The
-// server only answers while they share them (Settings → Your Coach → Full
-// workouts). The page itself is built in training-review.js.
+// ── Training review ───────────────────────────────────────────
+// The client's full workouts (GET /api/coach/workout-log/:clientId) and
+// cardio and steps (GET /api/coach/activity/:clientId), loaded when the
+// Training tab is opened. The server only answers while they share them
+// (Settings → Your Coach). The page itself is built in training-review.js
+// and activity-review.js.
 const TRAINING_LOG_DAYS = 112;
 const TRAINING_LOG_FRESH_MS = 5 * 60 * 1000;
-let _workoutLogCache = {}; // clientId -> { log, at } | { code, message, at }
+let _workoutLogCache = {}; // clientId -> { workouts, activity, at }, each { data } | { code, message }
 let _trainingView = {};    // clientId -> { end, filter }
 
 function openTraining() {
@@ -2582,17 +2584,22 @@ function openTraining() {
 async function loadWorkoutLog(c) {
   delete _workoutLogCache[c.id];
   renderTraining(c);
-  let entry;
-  try {
-    const res = await coachFetch(SERVER_URL + '/api/coach/workout-log/' + encodeURIComponent(c.id) + '?days=' + TRAINING_LOG_DAYS, { headers: authHeaders() });
-    const data = await res.json().catch(() => null);
-    entry = res.ok && data && data.success && data.log
-      ? { log: data.log }
-      : { code: data?.error?.code || 'error', message: data?.error?.message || 'Could not load the workouts.' };
-  } catch {
-    entry = { code: 'network', message: 'Could not reach the server.' };
-  }
-  _workoutLogCache[c.id] = { ...entry, at: Date.now() };
+  const read = async (path, key, failed) => {
+    try {
+      const res = await coachFetch(SERVER_URL + '/api/coach/' + path + '/' + encodeURIComponent(c.id) + '?days=' + TRAINING_LOG_DAYS, { headers: authHeaders() });
+      const data = await res.json().catch(() => null);
+      return res.ok && data && data.success && data[key]
+        ? { data: data[key] }
+        : { code: data?.error?.code || 'error', message: data?.error?.message || failed };
+    } catch {
+      return { code: 'network', message: 'Could not reach the server.' };
+    }
+  };
+  const [workouts, activity] = await Promise.all([
+    read('workout-log', 'log', 'Could not load the workouts.'),
+    read('activity', 'activity', 'Could not load cardio and steps.'),
+  ]);
+  _workoutLogCache[c.id] = { workouts, activity, at: Date.now() };
   if (_selectedClientId === c.id) renderTraining(c);
 }
 
@@ -2623,20 +2630,32 @@ function renderTraining(c) {
   if (c.status === 'pending') return note('Nothing to show until ' + (c.clientName || 'they') + ' accepts your invite.');
   const cached = _workoutLogCache[c.id];
   if (!cached) return note('Loading…');
-  if (cached.code === 'coach.workout_log_not_shared') {
-    return note(first + ' hasn’t shared their full workouts with you yet. The app asks them once on Home; they can also turn it on in Settings → Your Coach → Full workouts.', true);
+  const { workouts, activity } = cached;
+  const noWorkouts = workouts.code === 'coach.workout_log_not_shared';
+  const noActivity = activity.code === 'coach.activity_not_shared';
+  if (noWorkouts && noActivity) {
+    return note(first + ' hasn’t shared their full workouts, cardio or steps with you yet. The app asks them once on Home; they can also turn them on in Settings → Your Coach.', true);
   }
-  if (cached.code) return note(cached.message, true);
-  if (!cached.log.sessions.length) return note(first + ' hasn’t logged any workouts in the last ' + Math.round(TRAINING_LOG_DAYS / 7) + ' weeks.', true);
+  if (workouts.code && activity.code && !noWorkouts && !noActivity) return note(workouts.message, true);
 
+  const card = text => '<div class="d-card"><p class="ws-empty-note">' + escapeHtml(text) + '</p></div>';
   const view = _trainingView[c.id] || {};
   const today = TR.localIso(new Date());
+  const end = view.end || today;
   const program = (_programs || []).find(p => p.id === c.currentProgramId);
+  const helpers = { cardHead, bigTile, meter };
+  const log = workouts.data && workouts.data.sessions.length ? workouts.data : null;
   el.innerHTML = TR.html({
-    log: cached.log, client: c, today, end: view.end || today, filter: view.filter,
-    plan: TR.makePlan(clientProgramContext(c, program)),
+    log, client: c, today, end, filter: view.filter,
+    plan: log ? TR.makePlan(clientProgramContext(c, program)) : null,
     muscleOf: window.getMuscleGroup,
-    helpers: { cardHead, bigTile, meter },
+    helpers,
+    earliest: (workouts.data || activity.data || {}).from,
+    logNote: card(noWorkouts ? first + ' hasn’t shared their full workouts with you. They can turn it on in Settings → Your Coach → Full workouts.'
+      : workouts.code ? workouts.message
+        : first + ' hasn’t logged any workouts in the last ' + Math.round(TRAINING_LOG_DAYS / 7) + ' weeks.'),
+    activity: activity.data ? window.ActivityReview.html({ activity: activity.data, end, today, helpers })
+      : card(noActivity ? first + ' hasn’t shared their cardio and steps with you. They can turn it on in Settings → Your Coach → Cardio and steps.' : activity.message),
   });
 }
 

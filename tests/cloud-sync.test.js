@@ -287,6 +287,14 @@ describe('installScopedKeys', () => {
     expect(ls.getItem('dailyMacroMeals')).toBe('[2]');
   });
 
+  test('daily steps are kept per account, so one person\'s never reach another\'s coach', () => {
+    const { ls, setUser } = setup();
+    setUser('bob');
+    ls.setItem('dailySteps', '{"2026-12-21":9000}');
+    setUser('alice');
+    expect(ls.getItem('dailySteps')).toBeNull();
+  });
+
   test('leaves other keys alone', () => {
     const { ls, setUser } = setup();
     setUser('bob');

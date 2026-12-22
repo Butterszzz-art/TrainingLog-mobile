@@ -396,15 +396,22 @@
   }
 
   /** The whole tab. o: { log, client, plan, end, today, filter, muscleOf, helpers } */
+  // o.log is null when there are no workouts to show; o.logNote (HTML) then
+  // says why. o.activity (HTML, activity-review.js) goes above the sessions.
   function html(o) {
+    const activity = o.activity || '';
+    if (!o.log) {
+      const from = addDays(o.end, 1 - WINDOW);
+      return barHtml({ from, to: o.end }, o.today, o.earliest || from) + (o.logNote || '') + activity;
+    }
     const r = build({ sessions: o.log.sessions, end: o.end, today: o.today, plan: o.plan, muscleOf: o.muscleOf });
     const bar = barHtml(r, o.today, o.log.from);
     if (!r.sessions.length) {
       const last = o.log.sessions.find(s => s.date <= o.end);
       return bar + '<div class="d-card"><p class="ws-empty-note">No workouts logged in these 7 days.' + (last ? ' The last one before that was on ' + esc(fmtDay(last.date)) + '.' : '')
-        + (r.totals.plannedSessions ? ' ' + plural(r.totals.plannedSessions, 'session') + ' planned.' : '') + '</p></div>';
+        + (r.totals.plannedSessions ? ' ' + plural(r.totals.plannedSessions, 'session') + ' planned.' : '') + '</p></div>' + activity;
     }
-    return bar + contextHtml(r, o.client || {}) + tilesHtml(r, o.helpers) + musclesHtml(r, o.helpers) + progressionHtml(r, o.filter || 'all', o.helpers) + sessionsHtml(r, o.helpers)
+    return bar + contextHtml(r, o.client || {}) + tilesHtml(r, o.helpers) + musclesHtml(r, o.helpers) + progressionHtml(r, o.filter || 'all', o.helpers) + activity + sessionsHtml(r, o.helpers)
       + (o.log.truncated ? '<p class="ws-empty-note">Only the newest workouts are loaded, so older comparisons can be missing.</p>' : '');
   }
 

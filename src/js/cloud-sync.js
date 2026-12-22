@@ -28,7 +28,7 @@
      app release; so can localStorage.cloudSyncDisabled = '1'.
 
    Also scopes a few older keys that were stored without the account
-   name (today's meals and macro totals) to the signed-in account, so
+   name (today's meals and macro totals, daily steps) to the signed-in account, so
    two accounts on one device no longer share them.
    ============================================================= */
 
@@ -121,7 +121,7 @@
 
   // Keys the app reads and writes without an account name. Reads and writes
   // of these go to `${key}_${user}` while someone is signed in.
-  const SCOPED_KEYS = new Set(['dailyMacroMeals', 'dailyMacroProgress', 'dailyMacroDate', 'macroResetTime', 'macroDayType']);
+  const SCOPED_KEYS = new Set(['dailyMacroMeals', 'dailyMacroProgress', 'dailyMacroDate', 'macroResetTime', 'macroDayType', 'dailySteps']);
 
   /* ── Pure helpers (exported for tests) ───────────────────── */
 
