@@ -793,6 +793,7 @@ function renderClientFile(client) {
   renderDetailHeader(client);
   paintRequestCheckIn(client);
   renderOverview(client);
+  renderTraining(client);
   if (window.renderWalkthrough) window.renderWalkthrough(client);
   renderCheckIn(client);
   renderProgram(client);
@@ -842,6 +843,7 @@ document.getElementById('detailTabs')?.addEventListener('click', e => {
 function switchDetailTab(name) {
   document.querySelectorAll('.detail-tab').forEach(t => t.classList.toggle('active', t.dataset.dtab === name));
   document.querySelectorAll('.detail-panel').forEach(p => p.classList.toggle('active', p.id === 'dtab_' + name));
+  if (name === 'training') openTraining();
 }
 
 // ── Helpers ───────────────────────────────────────────────────
@@ -1177,21 +1179,34 @@ function quickAdjustCheckInCard(c) {
     + '<div id="qaCheckinArea"></div></details>';
 }
 
-// The program week the client is in today, when they follow this program.
-function clientProgramWeek(c, program) {
+// Where the client is in one of your programs, or null when they aren't
+// following it: { program (v2), name, startDate, weekdays, locate(Date) }.
+function clientProgramContext(c, program) {
   const PT = window.ProgramTimeline;
   const M = window.ProgramModel;
-  if (!PT || !M || !c.activeProgramStartDate) return 1;
+  if (!PT || !M || !program || !c.activeProgramStartDate) return null;
   const slug = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const shared = String(c.activeProgramId || '');
-  if (!shared || !(shared === c.currentProgramId || shared.endsWith('-' + slug(c.currentProgramId)))) return 1;
+  if (!shared || !(shared === c.currentProgramId || shared.endsWith('-' + slug(c.currentProgramId)))) return null;
   const v2 = M.readProgram(program);
-  if (!v2) return 1;
+  if (!v2) return null;
   const schedule = c.programSchedule && (!c.programSchedule.programId || c.programSchedule.programId === c.currentProgramId) ? c.programSchedule : null;
+  const library = M.toLibrary(v2);
+  const weekdays = M.stats(v2).weekdays;
+  return {
+    program: v2, name: program.name || v2.name, startDate: c.activeProgramStartDate, weekdays,
+    locate: today => PT.locate({ program: library, weekCount: v2.weeks.length, schedule, startDate: c.activeProgramStartDate, weekdays, today }),
+  };
+}
+
+// The program week the client is in today, when they follow this program.
+function clientProgramWeek(c, program) {
+  const ctx = clientProgramContext(c, program);
+  if (!ctx) return 1;
   try {
-    const at = PT.locate({ program: M.toLibrary(v2), weekCount: v2.weeks.length, schedule, startDate: c.activeProgramStartDate, weekdays: M.stats(v2).weekdays });
+    const at = ctx.locate(new Date());
     if (!at || at.before) return 1;
-    if (at.finished) return v2.weeks.length;
+    if (at.finished) return ctx.program.weeks.length;
     let w = at.programWeek;
     for (let i = at.slotIndex; !w && i >= 0; i--) w = at.slots[i] && at.slots[i].week;
     return w || 1;
@@ -2544,6 +2559,103 @@ async function mountMealPlanner(c) {
         if (_clientDetails[c.id]) _clientDetails[c.id].mealPlan = null;
       },
     },
+  });
+}
+
+// ── Training review ───────────────────────────────────────────
+// The client's full workouts (GET /api/coach/workout-log/:clientId) and
+// cardio and steps (GET /api/coach/activity/:clientId), loaded when the
+// Training tab is opened. The server only answers while they share them
+// (Settings → Your Coach). The page itself is built in training-review.js
+// and activity-review.js.
+const TRAINING_LOG_DAYS = 112;
+const TRAINING_LOG_FRESH_MS = 5 * 60 * 1000;
+let _workoutLogCache = {}; // clientId -> { workouts, activity, at }, each { data } | { code, message }
+let _trainingView = {};    // clientId -> { end, filter }
+
+function openTraining() {
+  const c = _clients.find(x => x.id === _selectedClientId);
+  if (!c || c.status === 'pending') return;
+  const cached = _workoutLogCache[c.id];
+  if (cached && Date.now() - cached.at < TRAINING_LOG_FRESH_MS) return renderTraining(c);
+  loadWorkoutLog(c);
+}
+
+async function loadWorkoutLog(c) {
+  delete _workoutLogCache[c.id];
+  renderTraining(c);
+  const read = async (path, key, failed) => {
+    try {
+      const res = await coachFetch(SERVER_URL + '/api/coach/' + path + '/' + encodeURIComponent(c.id) + '?days=' + TRAINING_LOG_DAYS, { headers: authHeaders() });
+      const data = await res.json().catch(() => null);
+      return res.ok && data && data.success && data[key]
+        ? { data: data[key] }
+        : { code: data?.error?.code || 'error', message: data?.error?.message || failed };
+    } catch {
+      return { code: 'network', message: 'Could not reach the server.' };
+    }
+  };
+  const [workouts, activity] = await Promise.all([
+    read('workout-log', 'log', 'Could not load the workouts.'),
+    read('activity', 'activity', 'Could not load cardio and steps.'),
+  ]);
+  _workoutLogCache[c.id] = { workouts, activity, at: Date.now() };
+  if (_selectedClientId === c.id) renderTraining(c);
+}
+
+function renderTraining(c) {
+  const el = document.getElementById('dtab_training');
+  const TR = window.TrainingReview;
+  if (!el || !TR) return;
+  const note = (text, retry) => {
+    el.innerHTML = '<div class="d-card"><p class="ws-empty-note">' + escapeHtml(text) + '</p>'
+      + (retry ? '<button type="button" class="bulk-action-btn" data-tr="refresh">Try again</button>' : '') + '</div>';
+  };
+  el.onclick = e => {
+    const b = e.target.closest('[data-tr],[data-tr-filter]');
+    if (!b || b.disabled) return;
+    const view = _trainingView[c.id] = _trainingView[c.id] || {};
+    const today = TR.localIso(new Date());
+    const end = view.end || today;
+    if (b.dataset.trFilter) view.filter = b.dataset.trFilter;
+    else if (b.dataset.tr === 'refresh') return void loadWorkoutLog(c);
+    else if (b.dataset.tr === 'prev') view.end = TR.addDays(end, -TR.WINDOW);
+    else if (b.dataset.tr === 'next') { const next = TR.addDays(end, TR.WINDOW); view.end = next >= today ? null : next; }
+    else view.end = null;
+    const again = b.dataset.trFilter ? '[data-tr-filter="' + b.dataset.trFilter + '"]' : '[data-tr="' + b.dataset.tr + '"]';
+    renderTraining(c);
+    el.querySelector(again)?.focus({ preventScroll: true });
+  };
+  const first = (c.clientName || 'This client').split(' ')[0];
+  if (c.status === 'pending') return note('Nothing to show until ' + (c.clientName || 'they') + ' accepts your invite.');
+  const cached = _workoutLogCache[c.id];
+  if (!cached) return note('Loading…');
+  const { workouts, activity } = cached;
+  const noWorkouts = workouts.code === 'coach.workout_log_not_shared';
+  const noActivity = activity.code === 'coach.activity_not_shared';
+  if (noWorkouts && noActivity) {
+    return note(first + ' hasn’t shared their full workouts, cardio or steps with you yet. The app asks them once on Home; they can also turn them on in Settings → Your Coach.', true);
+  }
+  if (workouts.code && activity.code && !noWorkouts && !noActivity) return note(workouts.message, true);
+
+  const card = text => '<div class="d-card"><p class="ws-empty-note">' + escapeHtml(text) + '</p></div>';
+  const view = _trainingView[c.id] || {};
+  const today = TR.localIso(new Date());
+  const end = view.end || today;
+  const program = (_programs || []).find(p => p.id === c.currentProgramId);
+  const helpers = { cardHead, bigTile, meter };
+  const log = workouts.data && workouts.data.sessions.length ? workouts.data : null;
+  el.innerHTML = TR.html({
+    log, client: c, today, end, filter: view.filter,
+    plan: log ? TR.makePlan(clientProgramContext(c, program)) : null,
+    muscleOf: window.getMuscleGroup,
+    helpers,
+    earliest: (workouts.data || activity.data || {}).from,
+    logNote: card(noWorkouts ? first + ' hasn’t shared their full workouts with you. They can turn it on in Settings → Your Coach → Full workouts.'
+      : workouts.code ? workouts.message
+        : first + ' hasn’t logged any workouts in the last ' + Math.round(TRAINING_LOG_DAYS / 7) + ' weeks.'),
+    activity: activity.data ? window.ActivityReview.html({ activity: activity.data, end, today, helpers })
+      : card(noActivity ? first + ' hasn’t shared their cardio and steps with you. They can turn it on in Settings → Your Coach → Cardio and steps.' : activity.message),
   });
 }
 
