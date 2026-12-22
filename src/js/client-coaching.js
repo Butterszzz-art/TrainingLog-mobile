@@ -793,7 +793,7 @@
     else if (activeNow.size) root.localStorage.setItem(checkInEveryKey(), '7');
     else root.localStorage.removeItem(checkInEveryKey());
     state.videos = (videos && videos.videos) || [];
-    state.sharing = (sharing && sharing.sharing) || state.sharing || { checkIns: true, bodyweight: true, workouts: true, nutrition: false };
+    state.sharing = (sharing && sharing.sharing) || state.sharing || { checkIns: true, bodyweight: true, workouts: true, workoutLogs: false, nutrition: false };
     state.decided = (sharing && sharing.decided) || state.decided;
     if (planRes && planRes.ok) { state.plan = planRes.plan || null; state.planLoaded = true; }
     state.loadedAt = Date.now();
@@ -1159,6 +1159,47 @@
     }
   }
 
+  // ── Full workout log sharing (asked once) ────────────────────────
+  // Also opt-in. The Home card asks while a client with an active coach
+  // hasn't answered. `decided.workoutLogs` is missing on a server without
+  // the switch, so nothing is asked there.
+  function coachWorkoutLogAsk() {
+    const active = state.invites.filter(i => i.status === 'active');
+    if (!active.length || !state.decided || state.decided.workoutLogs !== false) return null;
+    if (state.sharing && state.sharing.workouts === false) return null; // said no to workouts already
+    return { coachName: active.map(i => i.coachUsername).filter(Boolean).join(' & ') || 'your coach' };
+  }
+
+  async function answerCoachWorkoutLogShare(yes) {
+    try {
+      const data = await api$('PUT', '/api/client/coach-sharing', { workoutLogs: !!yes });
+      state.sharing = data.sharing;
+      state.decided = data.decided || { ...(state.decided || {}), workoutLogs: true };
+      doc.dispatchEvent(new CustomEvent('pc:coach-sharing-changed'));
+      if (doc.getElementById('yourCoachSection')) render();
+      renderHome();
+      toast(yes ? 'Your coach can now see your full workouts.' : 'Your sets stay private. You can change this in Your Coach.', yes ? 'success' : undefined);
+      return true;
+    } catch (err) {
+      toast(err.message || 'Could not update sharing.', 'error');
+      return false;
+    }
+  }
+
+  function workoutLogAskHtml() {
+    const ask = coachWorkoutLogAsk();
+    if (!ask) return '';
+    return `
+        <div class="food-share-ask yc-log-ask" role="group" aria-label="Share full workouts">
+          <p class="food-share-q">Share your full workouts with ${esc(ask.coachName)}?</p>
+          <p class="food-share-sub">They'd see every exercise, set, weight, rep and effort score you log, session length and ratings, and the names of other gyms or machines. Not your workout notes. Right now they only see totals. You can change this any time in Your Coach.</p>
+          <div class="food-share-actions">
+            <button type="button" class="food-add-btn" data-yc-log-share="yes">Share</button>
+            <button type="button" class="food-share-no" data-yc-log-share="no">No thanks</button>
+          </div>
+        </div>`;
+  }
+
   function fmtDate(ts) {
     const ms = ts && ts._seconds ? ts._seconds * 1000 : ts;
     if (!ms) return '';
@@ -1225,12 +1266,14 @@
     return (plan && plan.package && plan.package.name) || 'Your plan';
   }
 
-  function switchRow(key, title, sub) {
-    const on = !!(state.sharing && state.sharing[key]);
+  // `needs`: a switch that has to be on for this one to do anything.
+  function switchRow(key, title, sub, needs) {
+    const blocked = !!(needs && state.sharing && state.sharing[needs] === false);
+    const on = !blocked && !!(state.sharing && state.sharing[key]);
     return `
       <div class="mx-row">
         <div class="mx-row-main"><span class="mx-row-title">${title}</span><span class="mx-row-sub">${sub}</span></div>
-        <button type="button" class="mx-switch" role="switch" aria-checked="${on}" aria-label="Share ${title.toLowerCase()} with your coach" data-yc-share="${key}"></button>
+        <button type="button" class="mx-switch" role="switch" aria-checked="${on}" aria-label="Share ${title.toLowerCase()} with your coach" data-yc-share="${key}"${blocked ? ' disabled' : ''}></button>
       </div>`;
   }
 
@@ -1330,7 +1373,8 @@
       <div class="pod-row"><h4 class="pod-title mx-h3">What your coach sees</h4></div>
       ${switchRow('checkIns', 'Check-ins', 'Scores, notes and the date of your latest check-in')}
       ${switchRow('bodyweight', 'Bodyweight', 'Your weigh-ins from the last 4 months')}
-      ${switchRow('workouts', 'Workouts', 'Sessions per week and how closely you follow your program')}
+      ${switchRow('workouts', 'Workouts', 'Sessions per week, sets per muscle and how closely you follow your program')}
+      ${switchRow('workoutLogs', 'Full workouts', 'Every exercise, set, weight, rep and effort score you log (off until you turn it on; needs Workouts on)', 'workouts')}
       ${switchRow('nutrition', 'Food log', 'Foods, amounts and macros you log, day by day (off until you turn it on)')}
       ${switchRow('photos', 'Progress photos', 'Front, side and back photos and posing photos on your check-ins. Kept for your last 12 check-ins; turning this off deletes them from your coach')}` : '';
 
@@ -1563,6 +1607,7 @@
           <span class="mx-row-ico"><span class="ui-icon">${icon('users')}</span></span>
           <div class="mx-row-main"><span class="mx-kicker">Coached by</span><span class="mx-row-title">${esc(active.map(a => a.coachUsername).join(', '))}</span></div>
         </div>
+        ${workoutLogAskHtml()}
         ${overviewHtml(asn, true)}
         ${latest ? `
         <button type="button" class="mx-row yc-home-msg" data-yc-open="ycNotes">
@@ -1704,7 +1749,7 @@
   }
 
   async function onClick(e) {
-    const t = e.target.closest('[data-yc-accept],[data-yc-leave],[data-yc-import],[data-yc-plan-start],[data-yc-macros],[data-yc-open-macros],[data-yc-share],[data-yc-video],[data-yc-refresh],[data-yc-open],[data-yc-plan],[data-yc-more],[data-yc-send],[data-yc-fc-send],[data-yc-fc-remove]');
+    const t = e.target.closest('[data-yc-accept],[data-yc-leave],[data-yc-import],[data-yc-plan-start],[data-yc-macros],[data-yc-open-macros],[data-yc-share],[data-yc-log-share],[data-yc-video],[data-yc-refresh],[data-yc-open],[data-yc-plan],[data-yc-more],[data-yc-send],[data-yc-fc-send],[data-yc-fc-remove]');
     if (!t) return;
 
     if (t.dataset.ycSend) { sendReply(t); return; }
@@ -1791,6 +1836,13 @@
       return;
     }
 
+    if (t.dataset.ycLogShare) {
+      const buttons = [...t.parentElement.querySelectorAll('button')];
+      buttons.forEach(b => { b.disabled = true; });
+      if (!await answerCoachWorkoutLogShare(t.dataset.ycLogShare === 'yes')) buttons.forEach(b => { b.disabled = false; });
+      return;
+    }
+
     if (t.dataset.ycShare) {
       const key = t.dataset.ycShare;
       const next = !(state.sharing && state.sharing[key]);
@@ -1799,6 +1851,9 @@
         const data = await api$('PUT', '/api/client/coach-sharing', { [key]: next });
         state.sharing = data.sharing;
         if (data.decided) state.decided = data.decided;
+        // Full workouts depends on Workouts, and Home may still be asking.
+        if (key === 'workouts') render();
+        if (key === 'workouts' || key === 'workoutLogs') renderHome();
         // Photos (or check-ins) off deletes the photos on the server, so the
         // next yes sends them all again.
         if (!next && (key === 'photos' || key === 'checkIns')) root.localStorage.removeItem(photoSentKey());

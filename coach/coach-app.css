@@ -985,3 +985,22 @@ a.ci-msg-pin, a.bulk-action-btn { text-decoration: none; }
 .np-days { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
 .np-days .pb-meta { margin-right: 4px; }
 .np-days .pb-tab { height: 28px; min-width: 46px; font-size: 0.78rem; }
+
+/* ── Training tab (training-review.js) ──────────────────────── */
+.tr-bar { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+.tr-range { margin-top: 6px; font-family: var(--font-display); font-size: 26px; line-height: 1; color: var(--text-primary); }
+.tr-nav, .tr-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.tr-nav button[disabled] { opacity: 0.4; cursor: default; }
+.tr-context { display: flex; flex-wrap: wrap; gap: 10px 32px; margin: 0 2px 16px; }
+.tr-context span { display: block; margin-bottom: 3px; font-family: var(--font-label); font-size: 11.5px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ca-label); }
+.tr-context b { font-size: 14px; font-weight: 600; color: var(--text-primary); }
+.tr-muscles { columns: 2; column-gap: 32px; }
+.tr-muscle { break-inside: avoid; grid-template-columns: 96px minmax(0, 1fr) 110px; }
+.tr-scroll { overflow-x: auto; }
+.tr-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.tr-table th { padding: 6px 14px 8px 0; text-align: left; white-space: nowrap; font-family: var(--font-label); font-size: 11.5px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ca-label); }
+.tr-table td { padding: 10px 14px 10px 0; vertical-align: top; border-top: 1px solid var(--border-row); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.tr-table td b { font-weight: 600; color: var(--text-primary); }
+.tr-table small { display: block; margin-top: 2px; font-size: 12px; color: var(--text-tertiary); }
+#dtab_training .ca-num small { white-space: nowrap; }
+@media (max-width: 1100px) { .tr-muscles { columns: 1; } }
