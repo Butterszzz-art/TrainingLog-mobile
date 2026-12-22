@@ -2571,7 +2571,7 @@ async function mountMealPlanner(c) {
 const TRAINING_LOG_DAYS = 112;
 const TRAINING_LOG_FRESH_MS = 5 * 60 * 1000;
 let _workoutLogCache = {}; // clientId -> { workouts, activity, at }, each { data } | { code, message }
-let _trainingView = {};    // clientId -> { end, filter }
+let _trainingView = {};    // clientId -> { end, filter, off (unticked points), draft }
 
 function openTraining() {
   const c = _clients.find(x => x.id === _selectedClientId);
@@ -2612,9 +2612,17 @@ function renderTraining(c) {
       + (retry ? '<button type="button" class="bulk-action-btn" data-tr="refresh">Try again</button>' : '') + '</div>';
   };
   el.onclick = e => {
-    const b = e.target.closest('[data-tr],[data-tr-filter]');
+    const b = e.target.closest('[data-tr],[data-tr-filter],[data-tr-point]');
     if (!b || b.disabled) return;
     const view = _trainingView[c.id] = _trainingView[c.id] || {};
+    if (b.dataset.trPoint) {
+      view.off = (view.off || []).filter(id => id !== b.dataset.trPoint).concat(b.checked ? [] : b.dataset.trPoint);
+      el.querySelector('[data-tr="message"]').disabled = !el.querySelector('[data-tr-point]:checked');
+      return;
+    }
+    if (b.dataset.tr === 'message') return void draftFromPoints(c, view);
+    if (b.dataset.tr === 'report') return void openTrainingReport(c, view);
+    if (!b.dataset.trFilter) view.off = [];
     const today = TR.localIso(new Date());
     const end = view.end || today;
     if (b.dataset.trFilter) view.filter = b.dataset.trFilter;
@@ -2639,7 +2647,7 @@ function renderTraining(c) {
   if (workouts.code && activity.code && !noWorkouts && !noActivity) return note(workouts.message, true);
 
   const card = text => '<div class="d-card"><p class="ws-empty-note">' + escapeHtml(text) + '</p></div>';
-  const view = _trainingView[c.id] || {};
+  const view = _trainingView[c.id] = _trainingView[c.id] || {};
   const today = TR.localIso(new Date());
   const end = view.end || today;
   const program = (_programs || []).find(p => p.id === c.currentProgramId);
@@ -2651,12 +2659,49 @@ function renderTraining(c) {
     muscleOf: window.getMuscleGroup,
     helpers,
     earliest: (workouts.data || activity.data || {}).from,
+    points: review => {
+      const act = activity.data ? window.ActivityReview.build({ activity: activity.data, end, today }) : null;
+      if (!review && !act) return '';
+      const points = window.ReviewPoints.build({ review, activity: act, checkIn: c.latestCheckInData });
+      view.report = { review, activity: act };
+      view.draft = { points, first, from: (review || act).from, to: (review || act).to };
+      return window.ReviewPoints.html({ points, off: view.off, helpers });
+    },
     logNote: card(noWorkouts ? first + ' hasn’t shared their full workouts with you. They can turn it on in Settings → Your Coach → Full workouts.'
       : workouts.code ? workouts.message
         : first + ' hasn’t logged any workouts in the last ' + Math.round(TRAINING_LOG_DAYS / 7) + ' weeks.'),
     activity: activity.data ? window.ActivityReview.html({ activity: activity.data, end, today, helpers })
       : card(noActivity ? first + ' hasn’t shared their cardio and steps with you. They can turn it on in Settings → Your Coach → Cardio and steps.' : activity.message),
   });
+}
+
+// The 7 days on screen as a page to save as PDF (review-report.js), with the
+// ticked points as the coach's notes.
+function openTrainingReport(c, view) {
+  if (!view.report || !view.draft) return;
+  const opened = window.ReviewReport.open({
+    ...view.report,
+    name: c.clientName || 'Client',
+    context: view.report.review ? window.TrainingReview.context(view.report.review, c) : [],
+    points: view.draft.points.filter(p => !(view.off || []).includes(p.id)),
+  });
+  if (!opened) alert('Your browser blocked the report. Allow pop-ups for this site and try again.');
+}
+
+// The ticked points as a message draft in Messages; the coach edits and sends.
+async function draftFromPoints(c, view) {
+  const d = view.draft;
+  const picked = d ? d.points.filter(p => !(view.off || []).includes(p.id)) : [];
+  if (!picked.length) return;
+  const text = window.ReviewPoints.message(picked, d);
+  await openMessages(c.id);
+  if (_msgClientId !== c.id) return;
+  const input = document.querySelector('#msgThread textarea');
+  if (!input) return;
+  // Anything already being written stays, above the points.
+  input.value = input.value.trim() ? input.value.trimEnd() + '\n\n' + text : text;
+  input.style.height = Math.min(input.scrollHeight + 4, 360) + 'px';
+  input.focus();
 }
 
 // ── Food log (GET /api/coach/nutrition/:clientId) ─────────────

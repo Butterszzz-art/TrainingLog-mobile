@@ -129,5 +129,5 @@
     return '<div class="tr-activity">' + cardioHtml(r, o.helpers) + stepsHtml(r, o.helpers) + '</div>';
   }
 
-  return { build, html, paceText, minutesText };
+  return { build, html, paceText, minutesText, typeName };
 });
