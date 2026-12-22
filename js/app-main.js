@@ -16713,6 +16713,7 @@ window.renderSessionHistory = renderSessionHistory;
 
 (function initSleepTab() {
   const _u = () => window.currentUser || localStorage.getItem('fitnessAppUser') || 'anon';
+  const Core = window.SleepCore;
   const STORAGE_KEY = () => 'sleepLog_' + _u();
 
   function getSleepLog() {
@@ -16723,28 +16724,12 @@ window.renderSessionHistory = renderSessionHistory;
     localStorage.setItem(STORAGE_KEY(), JSON.stringify(data));
   }
 
-  function calcDurationHours(bedtime, wakeTime) {
-    const [bh, bm] = bedtime.split(':').map(Number);
-    const [wh, wm] = wakeTime.split(':').map(Number);
-    let mins = (wh * 60 + wm) - (bh * 60 + bm);
-    if (mins <= 0) mins += 24 * 60;
-    return mins / 60;
-  }
-
   function fmtDuration(hours) {
     // Round total minutes first so 7.999h reads "8h 00m", not "7h 60m".
     const total = Math.round(hours * 60);
     const h = Math.floor(total / 60);
     const m = total % 60;
     return h + 'h ' + (m < 10 ? '0' : '') + m + 'm';
-  }
-
-  // Local YYYY-MM-DD. toISOString() is UTC, which is the previous day for
-  // anyone ahead of UTC between midnight and their offset.
-  function localIso(d) {
-    const c = new Date(d);
-    c.setMinutes(c.getMinutes() - c.getTimezoneOffset());
-    return c.toISOString().slice(0, 10);
   }
 
   function fmtDateShort(dateStr) {
@@ -16770,6 +16755,7 @@ window.renderSessionHistory = renderSessionHistory;
     const star = e.target.closest('.sleep-star');
     if (!star) return;
     qualityTouched = true;
+    formDirty = true;
     setQualityStars(star.dataset.val);
   });
 
@@ -16778,34 +16764,140 @@ window.renderSessionHistory = renderSessionHistory;
     const out = document.getElementById('sleepDurationPreview');
     const bed = document.getElementById('sleepBedtime')?.value;
     const wake = document.getElementById('sleepWakeTime')?.value;
-    if (out) out.textContent = bed && wake ? fmtDuration(calcDurationHours(bed, wake)) : '—';
+    if (out) out.textContent = bed && wake ? fmtDuration(Core.durationHours(bed, wake)) : '—';
   }
   ['sleepBedtime', 'sleepWakeTime'].forEach(id => {
-    document.getElementById(id)?.addEventListener('input', updateDurationPreview);
+    document.getElementById(id)?.addEventListener('input', () => {
+      formDirty = true;
+      updateDurationPreview();
+    });
+  });
+
+  // −15 / +15 under each time
+  document.getElementById('sleepTimesEditableRow')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-sleep-step]');
+    if (!btn) return;
+    const input = document.getElementById(btn.dataset.for);
+    if (!input) return;
+    const from = input.value || input.defaultValue;
+    input.value = Core.shiftTime(from, Number(btn.dataset.sleepStep));
+    formDirty = true;
+    updateDurationPreview();
   });
 
   // Tags toggle
   document.getElementById('sleepTags')?.addEventListener('click', (e) => {
     const tag = e.target.closest('.sleep-tag');
-    if (tag) tag.classList.toggle('active');
+    if (!tag) return;
+    formDirty = true;
+    setTag(tag, !tag.classList.contains('active'));
   });
+  function setTag(tag, on) {
+    tag.classList.toggle('active', on);
+    tag.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+
+  // Notes stay folded away until there is one
+  function showNotes(open) {
+    const well = document.getElementById('sleepNotesWell');
+    const toggle = document.getElementById('sleepNoteToggle');
+    if (well) well.hidden = !open;
+    if (toggle) toggle.hidden = open;
+  }
+  document.getElementById('sleepNoteToggle')?.addEventListener('click', () => {
+    showNotes(true);
+    document.getElementById('sleepNotes')?.focus();
+  });
+  document.getElementById('sleepNotes')?.addEventListener('input', () => { formDirty = true; });
 
   // Period selector
+  let chartDays = 7;
   document.getElementById('sleepChartPeriod')?.addEventListener('click', (e) => {
     const btn = e.target.closest('.sleep-period-btn');
     if (!btn) return;
     document.querySelectorAll('#sleepChartPeriod .sleep-period-btn').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
-    renderSleepChart(Number(btn.dataset.days));
+    chartDays = Number(btn.dataset.days);
+    renderSleepChart(chartDays);
   });
 
-  // Set default date to today
-  function initDateField() {
-    const dateEl = document.getElementById('sleepDate');
-    if (dateEl && !dateEl.value) {
-      dateEl.value = localIso(new Date());
-    }
+  // The form always shows one night: what is saved for it, or your usual
+  // times when nothing is. Re-renders (a sync landing, switching tabs) never
+  // overwrite edits that haven't been saved.
+  let formDirty = false;
+  let formNight = null;     // `user|date` the form was filled for
+  let followToday = true;   // false while the user is on a night they picked
+
+  const findNight = (date) => getSleepLog().find(e => e.date === date) || null;
+  const nightKey = (date) => _u() + '|' + date;
+
+  function loadForm(date) {
+    const entry = findNight(date);
+    const usual = Core.usualTimes(getSleepLog(), date);
+    const set = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
+    set('sleepBedtime', entry?.bedtime || usual.bedtime);
+    set('sleepWakeTime', entry?.wakeTime || usual.wakeTime);
+    set('sleepNotes', entry?.notes || '');
+    showNotes(Boolean(entry?.notes));
+    setQualityStars(entry?.quality || 3);
+    document.querySelectorAll('#sleepTags .sleep-tag').forEach(t => setTag(t, (entry?.tags || []).includes(t.dataset.tag)));
+    qualityTouched = false;
+    formDirty = false;
+    formNight = nightKey(date);
   }
+
+  function refreshForm() {
+    const dateEl = document.getElementById('sleepDate');
+    if (!dateEl) return;
+    const today = Core.dateKey(new Date());
+    dateEl.max = today;
+    if (!dateEl.value || (followToday && !formDirty)) dateEl.value = today;
+    if (!formDirty || formNight !== nightKey(dateEl.value)) loadForm(dateEl.value);
+    updateSyncedTimesDisplay();
+    updateDurationPreview();
+    renderNightHeader();
+  }
+
+  function selectNight(date) {
+    const dateEl = document.getElementById('sleepDate');
+    if (!dateEl || !date) return;
+    const today = Core.dateKey(new Date());
+    if (date > today) date = today;
+    // Filled the form in, then noticed it was on the wrong day: keep what
+    // was entered. A night that is already saved shows its own values.
+    const [user, from] = (formNight || '|').split('|');
+    const carry = formDirty && user === _u() && !findNight(from) && !findNight(date);
+    if (carry) formNight = nightKey(date);
+    else formDirty = false;
+    dateEl.value = date;
+    followToday = date === today;
+    refreshForm();
+    renderSleepScoreCard();
+  }
+
+  // Title, the 7-night strip and the save button's label
+  function renderNightHeader() {
+    const date = document.getElementById('sleepDate')?.value;
+    if (!date) return;
+    const today = Core.dateKey(new Date());
+    const title = document.getElementById('sleepLogTitle');
+    if (title) title.textContent = date === today ? 'Last night' : fmtDay(Core.addDays(date, -1)) + ' night';
+    const save = document.getElementById('sleepSaveLabel');
+    if (save) save.textContent = findNight(date) ? 'Update night' : 'Save sleep';
+    const week = document.getElementById('sleepWeek');
+    if (!week) return;
+    week.innerHTML = Core.recentNights(getSleepLog(), today).map(n => {
+      const day = n.date === today ? 'Today' : fmtDay(n.date);
+      return '<button type="button" class="sleep-day' + (n.logged ? ' is-logged' : '') + (n.date === date ? ' active' : '') + '"'
+        + ' data-date="' + n.date + '" aria-pressed="' + (n.date === date) + '"'
+        + ' aria-label="' + (n.date === today ? 'Today' : 'Morning of ' + fmtDay(n.date) + ' ' + fmtDateShort(n.date)) + (n.logged ? ', logged' : ', not logged') + '">'
+        + '<span>' + day + '</span><i>' + (n.logged ? '✓' : '+') + '</i></button>';
+    }).join('');
+  }
+  document.getElementById('sleepWeek')?.addEventListener('click', (e) => {
+    const day = e.target.closest('.sleep-day');
+    if (day) selectNight(day.dataset.date);
+  });
 
   // Bedtime/wake-time become read-only once Activity Sync has supplied a
   // value for the selected date — those fields are then wearable-authoritative,
@@ -16828,13 +16920,9 @@ window.renderSessionHistory = renderSessionHistory;
       editableRow.style.display = '';
       syncedRow.style.display = 'none';
     }
-    // Show the night's saved rating (synced nights get one automatically)
-    // until the user picks their own.
-    if (!qualityTouched && entry?.quality) setQualityStars(entry.quality);
   }
-  document.getElementById('sleepDate')?.addEventListener('change', () => {
-    qualityTouched = false;
-    updateSyncedTimesDisplay();
+  document.getElementById('sleepDate')?.addEventListener('change', (e) => {
+    selectNight(e.target.value || Core.dateKey(new Date()));
   });
 
   // Save entry
@@ -16870,7 +16958,7 @@ window.renderSessionHistory = renderSessionHistory;
         if (typeof nativeToast === 'function') nativeToast('Please fill in date and times', 'warn');
         return;
       }
-      const duration = calcDurationHours(bedtime, wakeTime);
+      const duration = Core.durationHours(bedtime, wakeTime);
       entry = { date, bedtime, wakeTime, duration: Math.round(duration * 100) / 100, quality: picked, qualitySource: 'user', tags, notes, ts: Date.now() };
     }
 
@@ -16879,21 +16967,43 @@ window.renderSessionHistory = renderSessionHistory;
     log.sort((a, b) => b.date.localeCompare(a.date));
     setSleepLog(log);
 
-    // Reset form
-    qualityTouched = false;
-    document.getElementById('sleepNotes').value = '';
-    document.querySelectorAll('#sleepTags .sleep-tag.active').forEach(t => t.classList.remove('active'));
-
-    if (typeof nativeToast === 'function') nativeToast('Sleep logged!', 'success');
+    formDirty = false; // the form reloads from what was just saved
+    if (lastDeleted?.entry.date === date) lastDeleted = null;
+    if (typeof nativeToast === 'function') nativeToast(existing ? 'Night updated' : 'Sleep logged!', 'success');
     renderSleepTab();
   };
 
-  // Delete entry
+  // Delete entry, with an Undo bar over the history for 30 s
+  let lastDeleted = null;
   window.deleteSleepEntry = function (date) {
-    const log = getSleepLog().filter(e => e.date !== date);
-    setSleepLog(log);
+    const entry = findNight(date);
+    if (!entry) return;
+    setSleepLog(getSleepLog().filter(e => e.date !== date));
+    const mine = lastDeleted = { user: _u(), entry };
+    setTimeout(() => {
+      if (lastDeleted !== mine) return;
+      lastDeleted = null;
+      renderSleepHistory();
+    }, 30000);
     renderSleepTab();
   };
+
+  function undoDelete() {
+    const gone = lastDeleted;
+    lastDeleted = null;
+    if (gone && gone.user === _u() && !findNight(gone.entry.date)) {
+      setSleepLog([...getSleepLog(), gone.entry].sort((a, b) => b.date.localeCompare(a.date)));
+    }
+    renderSleepTab();
+  }
+
+  document.getElementById('sleepHistoryList')?.addEventListener('click', (e) => {
+    if (e.target.closest('[data-sleep-undo]')) { undoDelete(); return; }
+    const row = e.target.closest('[data-sleep-edit]');
+    if (!row) return;
+    selectNight(row.dataset.sleepEdit);
+    document.querySelector('.sleep-log-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
 
   // Render stats
   function renderSleepStats() {
@@ -16919,17 +17029,7 @@ window.renderSessionHistory = renderSessionHistory;
     }
     if (avgQualEl) avgQualEl.innerHTML = avgQual.toFixed(1) + '<small>/5</small>';
 
-    // Streak: consecutive days logged backwards from today
-    let streak = 0;
-    const today = new Date();
-    for (let i = 0; i < 365; i++) {
-      const d = new Date(today);
-      d.setDate(d.getDate() - i);
-      const ds = localIso(d);
-      if (log.find(e => e.date === ds)) streak++;
-      else break;
-    }
-    if (streakEl) streakEl.textContent = streak;
+    if (streakEl) streakEl.textContent = Core.streak(log, Core.dateKey(new Date()));
   }
 
   // Render bar chart
@@ -16944,7 +17044,7 @@ window.renderSessionHistory = renderSessionHistory;
     for (let i = days - 1; i >= 0; i--) {
       const d = new Date(today);
       d.setDate(d.getDate() - i);
-      const ds = localIso(d);
+      const ds = Core.dateKey(d);
       const entry = log.find(e => e.date === ds);
       bars.push({ date: ds, duration: entry?.duration || 0, quality: entry?.quality || 0 });
     }
@@ -16969,29 +17069,33 @@ window.renderSessionHistory = renderSessionHistory;
     if (!container) return;
     const log = getSleepLog().slice(0, 14);
 
+    const undoBar = lastDeleted && lastDeleted.user === _u()
+      ? '<div class="sleep-undo" role="status"><span>' + fmtDateShort(lastDeleted.entry.date) + ' deleted</span><button type="button" class="mx-link" data-sleep-undo>Undo</button></div>'
+      : '';
+
     if (!log.length) {
-      container.innerHTML = '<div class="sleep-empty">No sleep data yet — log your first night above.</div>';
+      container.innerHTML = undoBar + '<div class="sleep-empty">No sleep data yet — log your first night above.</div>';
       return;
     }
 
-    container.innerHTML = log.map(e => {
+    container.innerHTML = undoBar + log.map(e => {
       const tagHtml = (e.tags || []).map(t => '<span class="sleep-entry-tag">' + t + '</span>').join('');
       const stars = '★'.repeat(e.quality || 0) + '☆'.repeat(5 - (e.quality || 0));
       const synced = getSyncedSleepDetail(e.date);
       const scoreChip = e.synced && synced ? '<span class="sleep-entry-score-chip" title="Estimated sleep score">⌚ ' + synced.score + '</span>' : '';
       return '<div class="sleep-entry">'
+        + '<button type="button" class="sleep-entry-edit" data-sleep-edit="' + e.date + '" aria-label="Edit ' + fmtDateShort(e.date) + ', ' + fmtDuration(e.duration) + ', quality ' + (e.quality || 0) + ' of 5">'
         + '<div class="sleep-entry-left">'
         + '<span class="sleep-entry-date">' + fmtDateShort(e.date) + scoreChip + '</span>'
         + '<span class="sleep-entry-times">' + e.bedtime + ' → ' + e.wakeTime + '</span>'
         + (tagHtml ? '<div class="sleep-entry-tags">' + tagHtml + '</div>' : '')
         + '</div>'
         + '<div class="sleep-entry-right">'
-        + '<div>'
         + '<div class="sleep-entry-duration">' + fmtDuration(e.duration) + '</div>'
         + '<div class="sleep-entry-quality">' + stars + '</div>'
         + '</div>'
-        + '<button class="sleep-entry-delete" onclick="deleteSleepEntry(\'' + e.date + '\')" title="Delete"><span class="ui-icon">' + ICONS.x + '</span></button>'
-        + '</div>'
+        + '</button>'
+        + '<button type="button" class="sleep-entry-delete" onclick="deleteSleepEntry(\'' + e.date + '\')" title="Delete" aria-label="Delete ' + fmtDateShort(e.date) + '"><span class="ui-icon">' + ICONS.x + '</span></button>'
         + '</div>';
     }).join('');
   }
@@ -17012,7 +17116,7 @@ window.renderSessionHistory = renderSessionHistory;
   function renderSleepScoreCard() {
     const card = document.getElementById('sleepScoreCard');
     if (!card) return;
-    const date = document.getElementById('sleepDate')?.value || localIso(new Date());
+    const date = document.getElementById('sleepDate')?.value || Core.dateKey(new Date());
     const detail = getSyncedSleepDetail(date);
     if (!detail) {
       card.style.display = 'none';
@@ -17086,12 +17190,10 @@ window.renderSessionHistory = renderSessionHistory;
   };
 
   function renderSleepTab() {
-    initDateField();
-    updateSyncedTimesDisplay();
-    updateDurationPreview();
+    refreshForm();
     renderSleepScoreCard();
     renderSleepStats();
-    renderSleepChart(7);
+    renderSleepChart(chartDays);
     renderSleepHistory();
     renderAiCard();
   }
@@ -17100,6 +17202,7 @@ window.renderSessionHistory = renderSessionHistory;
   const observer = new MutationObserver(() => {
     const tab = document.getElementById('sleepTab');
     if (tab && tab.classList.contains('active')) renderSleepTab();
+    else if (!formDirty) followToday = true; // come back to last night, not an old one
   });
   const sleepTab = document.getElementById('sleepTab');
   if (sleepTab) observer.observe(sleepTab, { attributes: true, attributeFilter: ['class'] });

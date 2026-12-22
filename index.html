@@ -4211,32 +4211,6 @@
     </div>
   <div id="sleepTabContent">
 
-    <!-- Stats summary -->
-    <div class="sleep-stats" id="sleepStats">
-      <div class="pod sleep-stat-card">
-        <div class="mx-lbl">Avg sleep</div>
-        <div class="sleep-stat-value sleep-stat-value--accent" id="sleepAvgDuration">—</div>
-      </div>
-      <div class="pod sleep-stat-card">
-        <div class="mx-lbl">Quality</div>
-        <div class="sleep-stat-value" id="sleepAvgQuality">—</div>
-      </div>
-      <div class="pod sleep-stat-card">
-        <div class="mx-lbl">Streak</div>
-        <div class="sleep-stat-value"><span id="sleepStreak">0</span><small>days</small></div>
-      </div>
-    </div>
-
-    <!-- AI insight (populated after enough data) -->
-    <div id="sleepAiCard" class="pod mx-pod sleep-ai-card" style="display:none;">
-      <div class="sleep-ai-header">
-        <span class="ui-icon" data-icon="brain"></span><span class="mx-kicker">AI sleep insight</span>
-      </div>
-      <div class="sleep-ai-body" id="sleepAiBody">Analysing your sleep patterns…</div>
-      <button class="sleep-ai-btn" id="sleepAiBtn" onclick="requestSleepInsight()">Analyse My Sleep</button>
-      <p class="ai-usage-note" data-ai-usage hidden></p>
-    </div>
-
     <!-- Sleep score (Activity Sync only — hidden entirely for manual-only users) -->
     <div id="sleepScoreCard" class="pod mx-pod sleep-score-card" style="display:none;">
       <div class="sleep-score-badge">
@@ -4251,21 +4225,32 @@
     <!-- Log form -->
     <div class="pod mx-pod sleep-log-card">
       <div class="sleep-log-head">
-        <h3 class="pod-title">Log sleep</h3>
+        <h3 class="pod-title" id="sleepLogTitle">Last night</h3>
         <label class="sleep-date-chip" for="sleepDate">
           <span class="ui-icon" data-icon="calendar"></span>
-          <input type="date" id="sleepDate" aria-label="Night of" onclick="this.showPicker?.()">
+          <input type="date" id="sleepDate" aria-label="Morning you woke up" onclick="this.showPicker?.()">
         </label>
       </div>
+
+      <!-- The last 7 nights; missed ones are one tap away -->
+      <div class="sleep-week" id="sleepWeek" role="group" aria-label="Last 7 nights"></div>
 
       <div class="mx-grid2" id="sleepTimesEditableRow">
         <div class="mx-field">
           <label class="mx-lbl" for="sleepBedtime">Bedtime</label>
           <div class="mx-well mx-well--num sleep-time-well"><input type="time" id="sleepBedtime" value="22:30" onclick="this.showPicker?.()"></div>
+          <div class="sleep-steps">
+            <button type="button" data-sleep-step="-15" data-for="sleepBedtime" aria-label="Bedtime 15 minutes earlier">−15</button>
+            <button type="button" data-sleep-step="15" data-for="sleepBedtime" aria-label="Bedtime 15 minutes later">+15</button>
+          </div>
         </div>
         <div class="mx-field">
           <label class="mx-lbl" for="sleepWakeTime">Wake</label>
           <div class="mx-well mx-well--num sleep-time-well"><input type="time" id="sleepWakeTime" value="06:30" onclick="this.showPicker?.()"></div>
+          <div class="sleep-steps">
+            <button type="button" data-sleep-step="-15" data-for="sleepWakeTime" aria-label="Wake time 15 minutes earlier">−15</button>
+            <button type="button" data-sleep-step="15" data-for="sleepWakeTime" aria-label="Wake time 15 minutes later">+15</button>
+          </div>
         </div>
       </div>
       <div class="sleep-duration-preview" id="sleepDurationRow" aria-live="polite">
@@ -4300,11 +4285,28 @@
         </div>
       </div>
 
-      <div class="mx-well mx-well--area"><textarea id="sleepNotes" placeholder="Notes…" aria-label="Notes"></textarea></div>
+      <button type="button" class="mx-link sleep-note-toggle" id="sleepNoteToggle">+ Add note</button>
+      <div class="mx-well mx-well--area" id="sleepNotesWell" hidden><textarea id="sleepNotes" placeholder="Notes…" aria-label="Notes"></textarea></div>
       <button type="button" class="cta-capsule sleep-save-btn" id="sleepSaveBtn" onclick="saveSleepEntry()">
-        <span>Save sleep</span>
+        <span id="sleepSaveLabel">Save sleep</span>
         <span class="cta-capsule-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></span>
       </button>
+    </div>
+
+    <!-- Stats summary -->
+    <div class="sleep-stats" id="sleepStats">
+      <div class="pod sleep-stat-card">
+        <div class="mx-lbl">Avg sleep</div>
+        <div class="sleep-stat-value sleep-stat-value--accent" id="sleepAvgDuration">—</div>
+      </div>
+      <div class="pod sleep-stat-card">
+        <div class="mx-lbl">Quality</div>
+        <div class="sleep-stat-value" id="sleepAvgQuality">—</div>
+      </div>
+      <div class="pod sleep-stat-card">
+        <div class="mx-lbl">Streak</div>
+        <div class="sleep-stat-value"><span id="sleepStreak">0</span><small>days</small></div>
+      </div>
     </div>
 
     <!-- Trend chart -->
@@ -4326,6 +4328,16 @@
       <div id="sleepHistoryList">
         <div class="sleep-empty">No sleep data yet — log your first night above.</div>
       </div>
+    </div>
+
+    <!-- AI insight (populated after enough data) -->
+    <div id="sleepAiCard" class="pod mx-pod sleep-ai-card" style="display:none;">
+      <div class="sleep-ai-header">
+        <span class="ui-icon" data-icon="brain"></span><span class="mx-kicker">AI sleep insight</span>
+      </div>
+      <div class="sleep-ai-body" id="sleepAiBody">Analysing your sleep patterns…</div>
+      <button class="sleep-ai-btn" id="sleepAiBtn" onclick="requestSleepInsight()">Analyse My Sleep</button>
+      <p class="ai-usage-note" data-ai-usage hidden></p>
     </div>
 
   </div>
@@ -4656,6 +4668,7 @@
 <script src="src/js/program-import-core.js"></script>
 <script src="src/js/program-import.js"></script>
 <script src="js/app-inline-2.js"></script>
+<script src="src/js/sleep-core.js"></script>
 <script src="js/app-main.js"></script>
 
     <script>

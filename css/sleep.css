@@ -161,6 +161,60 @@
 
 .sleep-synced-badge { font-family: var(--font-label); }
 
+/* Last 7 nights: tap a missed one (+) to fill it in */
+.sleep-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+
+.sleep-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 48px;
+  margin: 0;
+  padding: 5px 0;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--border-chip);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-tertiary);
+  font-family: var(--font-label);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.sleep-day i { font-style: normal; font-size: 14px; line-height: 1; }
+.sleep-day.is-logged { border-style: solid; background: var(--pod-bg-alt); }
+.sleep-day.is-logged i { color: var(--green-90); }
+.sleep-day.active { border: 1px solid var(--green-70); background: rgba(var(--acc-2f8a63), 0.16); color: var(--text-primary); }
+
+.sleep-steps { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+
+.sleep-steps > button {
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  width: auto;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-chip);
+  background: var(--pod-bg-alt);
+  box-shadow: none;
+  color: var(--text-secondary, var(--secondary-text));
+  font-family: var(--font-label);
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation; /* quick taps don't zoom */
+}
+
+.sleep-note-toggle { align-self: flex-start; }
+.sleep-note-toggle[hidden],
+#sleepNotesWell[hidden] { display: none; }
+
 /* Quality 1-5: one selected segment (mx-tabs handles the look) */
 .sleep-quality-stars > button { font-size: 15px; }
 
@@ -249,6 +303,39 @@
 
 .sleep-entry:first-child { border-top: 0; }
 
+/* The row opens that night in the form above */
+.sleep-entry-edit {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sleep-undo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface-recessed);
+  font-size: 13.5px;
+  color: var(--text-secondary, var(--secondary-text));
+}
+
 .sleep-entry-left { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 
 .sleep-entry-date {
@@ -262,7 +349,7 @@
 
 .sleep-entry-times { font-size: 13px; color: var(--text-tertiary); }
 
-.sleep-entry-right { display: flex; align-items: center; gap: 10px; flex: none; text-align: right; }
+.sleep-entry-right { flex: none; text-align: right; }
 
 .sleep-entry-duration {
   font-family: var(--font-display);
