@@ -21,6 +21,17 @@
   </script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <script id="ios-no-focus-zoom">
+    // iOS zooms the page when a field with text under 16px gets focus, and
+    // Capacitor turns pinch off as soon as a zoom starts, so the app stays
+    // stuck zoomed in. Capping the scale stops the focus zoom. iOS only:
+    // Safari still lets people pinch past the cap, Android browsers don't.
+    (function () {
+      var iOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+        (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1); // iPadOS
+      if (iOS) document.querySelector('meta[name="viewport"]').content += ', maximum-scale=1';
+    })();
+  </script>
   <title>Pocket Coach</title>
   <script>
     // Signed in from a previous launch: start in the opening animation, not
