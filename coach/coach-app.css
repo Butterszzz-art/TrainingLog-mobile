@@ -1004,5 +1004,13 @@ a.ci-msg-pin, a.bulk-action-btn { text-decoration: none; }
 .tr-table small { display: block; margin-top: 2px; font-size: 12px; color: var(--text-tertiary); }
 #dtab_training .ca-num small { white-space: nowrap; }
 .tr-activity { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; align-items: start; }
+.tr-point { display: flex; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border-row); cursor: pointer; }
+.tr-point input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--green-50); }
+.tr-point b { display: block; font-size: 14.5px; font-weight: 600; color: var(--text-primary); }
+.tr-point small { display: block; margin-top: 2px; font-size: 13px; color: var(--text-secondary); }
+.tr-point q { display: block; margin-top: 5px; font-size: 13px; color: var(--text-tertiary); }
+.tr-point-head { margin: 14px 0 8px; }
+.tr-point-actions { align-items: center; margin-top: 12px; }
+.tr-point-actions p { margin: 0; }
 .tr-steps { height: 150px; margin-top: 14px; }
 @media (max-width: 1100px) { .tr-muscles { columns: 1; } .tr-activity { grid-template-columns: minmax(0, 1fr); } }
