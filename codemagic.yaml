@@ -262,7 +262,7 @@ workflows:
       vars:
         BUNDLE_ID: org.pocketcoachcoms.app
         # The marketing version shown on the App Store. Change it here only.
-        APP_VERSION: "1.0.0"
+        APP_VERSION: "1.0.1"
         # Numeric Apple ID of the app (App Store Connect → App Information).
         # Used to read the latest uploaded build number.
         APP_STORE_APPLE_ID: "6829430455"
