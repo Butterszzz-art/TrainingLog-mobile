@@ -59,6 +59,10 @@
         "destination": "/pricing.html"
       },
       {
+        "source": "/split-check",
+        "destination": "/split-check.html"
+      },
+      {
         "source": "/payment-success",
         "destination": "/payment-success.html"
       },

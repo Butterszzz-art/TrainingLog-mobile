@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Free workout split checker — Pocket Coach</title>
+  <meta name="description" content="Paste your workout split and see weekly sets for each muscle region, and which ones it misses. Free, no account.">
+  <link rel="canonical" href="https://pocketcoachcoms.org/split-check">
+  <meta property="og:title" content="What does your workout split miss?">
+  <meta property="og:description" content="Paste your split and see weekly sets for each muscle region. Free, no account.">
+  <link href="vendor/fonts/fonts.css" rel="stylesheet">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/region-map.css">
+  <link rel="stylesheet" href="css/split-check.css">
+</head>
+<body>
+  <header class="sc-head">
+    <a class="sc-brand" href="index.html">Pocket Coach</a>
+    <a href="pricing.html">Pricing</a>
+  </header>
+
+  <main class="sc-main">
+    <h1>What does your split miss?</h1>
+    <p class="sc-lead">Paste your training week. You'll see the weekly sets for each muscle region, and the ones that get little or nothing.</p>
+
+    <div class="sc-cols">
+      <form id="scForm" class="sc-form" novalidate>
+        <label for="scText">Your split, one exercise per line</label>
+        <textarea id="scText" rows="16" spellcheck="false" autocapitalize="off" aria-describedby="scHint" placeholder="Upper&#10;Bench Press 4x8&#10;Barbell Row 4x8&#10;&#10;Lower&#10;Back Squat 4x6&#10;Leg Extension 3x12"></textarea>
+        <p id="scHint" class="sc-hint">Your text stays on this device. The check runs in your browser.</p>
+        <fieldset class="sc-freq">
+          <legend>How often do you run these days each week?</legend>
+          <label><input type="radio" name="freq" value="1" checked> Once</label>
+          <label><input type="radio" name="freq" value="2"> Twice</label>
+        </fieldset>
+        <div class="sc-acts">
+          <button type="submit" class="sc-btn">Check my split</button>
+          <button type="button" class="sc-link" id="scExample">Use an example</button>
+        </div>
+        <p id="scError" class="sc-error" role="alert"></p>
+      </form>
+
+      <section id="scResult" class="sc-result" tabindex="-1" aria-labelledby="scResultTitle" hidden></section>
+    </div>
+
+    <section class="sc-notes">
+      <h2>How it counts</h2>
+      <p>Each set counts fully for the regions an exercise mainly trains and partly for the ones that help. A region is flagged when it gets far fewer sets than the rest of its muscle, and a muscle is flagged when it gets almost none. These are rules of thumb built on training research, so use them as a starting point, not a verdict.</p>
+      <h2>Do you coach?</h2>
+      <p>The same check runs inside the Pocket Coach program builder, so you can fix gaps before a client sees the plan. <a href="pricing.html">See the Coach plan</a>.</p>
+    </section>
+  </main>
+
+  <footer class="sc-foot">© 2026 Pocket Coach · <a href="terms.html">Terms</a> · <a href="privacy.html">Privacy</a> · <a href="support.html">Support</a></footer>
+
+  <script src="exerciseMuscleMap.js"></script>
+  <script src="regionalVolume.js"></script>
+  <script src="src/js/exercise-swaps.js"></script>
+  <script src="src/js/region-map.js"></script>
+  <script src="src/js/program-audit-core.js"></script>
+  <script src="src/js/split-text.js"></script>
+  <script src="src/js/split-check.js"></script>
+</body>
+</html>

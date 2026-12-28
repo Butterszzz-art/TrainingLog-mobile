@@ -35,6 +35,11 @@
  * Progression holds each muscle at MEV (first block) or at the block before
  * plus a few sets.
  *
+ * Gaps: "Find gaps" checks the open week's sets per muscle region
+ * (program-audit-core.js) and offers more sets, a new row or a swap. With
+ * linked weeks on, a fix also goes to the later weeks of the block; deload
+ * weeks keep their set counts.
+ *
  * Speed: linked weeks (on by default) carry structural edits in a week —
  * exercises added, removed, reordered or renamed, supersets, rest, notes,
  * days — to the later weeks of its block, each keeping its own sets, reps,
@@ -455,6 +460,7 @@
     function panelHtml() {
       const pn = state.panel;
       if (!pn) return '';
+      if (pn.kind === 'gaps') return state.view === 'week' ? gapsPanelHtml() : '';
       if (pn.kind === 'break') {
         return '<div class="pb-panel" data-panel="break"><div class="pb-panel-title">Week off</div>'
           + '<div class="pb-panel-grid">'
@@ -599,10 +605,81 @@
           return '<span class="pb-volchip pb-vz--' + (M.volumeZone(sets[m], lm) || 'none') + '" title="' + esc(lm ? 'MEV ' + lm.mev + ' · MAV ' + lm.mav + ' · MRV ' + lm.mrv : 'No landmarks') + '">'
             + esc(muscleLabel(m)) + ' <strong>' + sets[m] + '</strong>' + (lm ? '<small>/' + lm.mrv + '</small>' : '') + '</span>';
         }).join('')
-        + '<button type="button" class="pb-link" data-act="view-volume">Volume…</button></div>';
+        + '<button type="button" class="pb-link" data-act="view-volume">Volume…</button>'
+        + (root.ProgramAuditCore ? '<button type="button" class="pb-link" data-act="gaps-open">Find gaps…</button>' : '') + '</div>';
+    }
+
+    // ── Gaps (program-audit-core.js) ────────────────────────────────────────
+    function gapReport() {
+      const days = week().days.map(d => ({ name: d.label, exercises: d.exercises.map(e => ({ name: e.name, sets: e.sets, muscle: e.muscle })) }));
+      return root.ProgramAuditCore.auditDays(days, { gear: state.gear || 'gym' });
+    }
+
+    function gapsPanelHtml() {
+      const A = root.ProgramAuditCore;
+      const r = week().break ? null : gapReport();
+      state.panel.report = r;
+      // Undo puts the whole program back, so it goes once anything else changes.
+      const u = state.panel.undo;
+      if (u && !u.after) u.after = JSON.stringify(state.program);
+      else if (u && u.after !== JSON.stringify(state.program)) state.panel.undo = null;
+      const later = state.linked ? linkedWeeks() : [];
+      const total = r ? r.gaps.length + r.moreGaps : 0;
+      return '<div class="pb-panel" data-panel="gaps"><div class="pb-panel-title">Gaps in W' + state.week + '</div>'
+        + (!r ? '<p class="pb-panel-note">No sets to check in this week yet.</p>'
+          : '<div class="pb-gaps"><div class="pb-gaps-main">'
+            + '<label class="pb-meta"><span>Client’s equipment</span><select class="pb-in" data-gear>' + options(root.ExerciseSwaps.GEAR.map(g => [g.id, g.label]), state.gear || 'gym') + '</select></label>'
+            + (state.panel.undo ? '<p class="pb-panel-note" role="status">' + esc(state.panel.undo.text) + ' <button type="button" class="pb-link" data-act="gaps-undo">Undo</button></p>' : '')
+            + (total ? '<ul>' + r.gaps.map((g, gi) => '<li><strong>' + esc(g.label) + '</strong> <span>' + esc(A.gapText(g)) + '</span>'
+              + '<div class="pb-gap-fixes">' + (g.fixes.map((f, fi) => '<button type="button" class="mp-btn mp-btn--ghost" data-act="gaps-fix" data-g="' + gi + '" data-x="' + fi + '">' + esc(A.fixText(f))
+                + '<small>' + esc(f.day) + ' · ' + f.before + ' → ' + f.after + ' sets a week</small></button>').join('') || '<span class="pb-panel-note">No good fix with this equipment.</span>') + '</div></li>').join('') + '</ul>'
+              : '<p class="pb-panel-note">No gaps found. Every main muscle and region gets work this week.</p>')
+            + (r.moreGaps ? '<p class="pb-panel-note">' + r.moreGaps + ' more after these.</p>' : '')
+            + (total && later.length ? '<p class="pb-panel-note">Fixes also go to W' + later[0] + (later.length > 1 ? '–W' + later[later.length - 1] : '') + '. Deload weeks keep their set counts.</p>' : '')
+            + '</div>' + root.RegionMap.render(root.RegionMap.fromMuscles(r.muscles)) + '</div>')
+        + '<div class="pb-panel-acts"><button type="button" class="pb-link" data-act="panel-close">Close</button></div></div>';
+    }
+
+    // A fix goes on this week's rows; with linked weeks on, syncLater() then
+    // carries the new or renamed row on. Set counts and loads belong to each
+    // week, so those are changed here.
+    function applyGapFix(f) {
+      const before = clone(state.program);
+      const day = week().days[f.dayIndex];
+      const row = day.exercises.find(e => e.name.trim().toLowerCase() === f.name.toLowerCase());
+      const weeks = state.linked ? linkedWeeks() : [];
+      const twins = row ? weeks.map(n => {
+        const w = state.program.weeks[n - 1];
+        const d = w.days.find(x => x.dayId === day.dayId);
+        const e = d && d.exercises.find(x => x.name.trim().toLowerCase() === row.name.trim().toLowerCase());
+        return e ? { e, deload: !!w.deload } : null;
+      }).filter(Boolean) : [];
+      if (f.type === 'add') {
+        day.exercises.push(newRow(state.week, day, { name: f.name, type: M.guessType(f.name), sets: f.sets, repsMin: 10, repsMax: 12, rir: 2, restSec: 90 }));
+      } else if (f.type === 'more') {
+        row.sets = Math.min(20, row.sets + f.sets);
+        twins.forEach(t => { if (!t.deload) t.e.sets = Math.min(20, t.e.sets + f.sets); });
+      } else {
+        // The old lift's kilos, notes and muscle pick don't fit the new one.
+        [row].concat(twins.map(t => t.e)).forEach(e => { delete e.loadKg; delete e.loadPct; delete e.muscle; e.notes = ''; });
+        row.name = f.to;
+        row.type = M.guessType(f.to);
+      }
+      touched();
+      state.panel.undo = { program: before, text: (f.type === 'swap' ? 'Swapped ' + f.name + ' for ' + f.to : 'Added ' + f.sets + ' sets of ' + f.name) + '.' };
+    }
+
+    // The panel follows edits to the rows without redrawing the inputs.
+    function refreshGaps() {
+      const el = container.querySelector('[data-panel="gaps"]');
+      if (!el) return;
+      const fresh = container.ownerDocument.createElement('div');
+      fresh.innerHTML = gapsPanelHtml();
+      el.replaceWith(fresh.firstChild);
     }
 
     function refreshWeekVolume() {
+      refreshGaps();
       const el = container.querySelector('[data-volline]');
       if (!el) return;
       const fresh = container.ownerDocument.createElement('div');
@@ -887,6 +964,7 @@
     // Committed changes (selects, rest text, number fields): re-render for warnings.
     on('change', ev => {
       const t = ev.target;
+      if (t.dataset.gear !== undefined) { state.gear = t.value; refreshGaps(); return; }
       if (t.dataset.wf === 'block') {
         if (t.value) week().block = t.value; else delete week().block;
         render();
@@ -1233,6 +1311,18 @@
         renumber(p);
         state.week = j + 1;
         render();
+        return;
+      }
+      if (act === 'gaps-open') { state.panel = { kind: 'gaps' }; render(); return; }
+      if (act === 'gaps-fix') {
+        const gap = state.panel && state.panel.report && state.panel.report.gaps[Number(btn.dataset.g)];
+        const fix = gap && gap.fixes[Number(btn.dataset.x)];
+        if (fix) { applyGapFix(fix); render(); }
+        return;
+      }
+      if (act === 'gaps-undo') {
+        const u = state.panel && state.panel.undo;
+        if (u && u.after === JSON.stringify(state.program)) { state.program = state.panel.undo.program; state.panel.undo = null; state.touched = false; render(); }
         return;
       }
       if (act === 'panel-close') { state.panel = null; render(); return; }

@@ -11,6 +11,10 @@
  *                                            only for a lift that doubles up
  *                                            on another, and opens no new gap
  *
+ * `gear` ('gym' | 'home' | 'body', exercise-swaps.js) limits what is suggested.
+ * Days may hold sets as a list (the lifter's programs) or as a count (the
+ * coach builder, which calls auditDays and makes the change itself).
+ *
  * Fixed rules, no AI and no network. Nothing here touches storage or the
  * DOM; the sheet is program-audit.js.
  */
@@ -19,11 +23,12 @@
   const node = typeof module !== 'undefined' && module.exports;
   const api = factory(
     () => (node ? require('../../regionalVolume.js') : root.RegionalVolume),
-    () => (node ? require('./program-quick-adjust-core.js') : root.ProgramQuickAdjustCore)
+    () => (node ? require('./program-quick-adjust-core.js') : root.ProgramQuickAdjustCore),
+    () => (node ? require('./exercise-swaps.js') : root.ExerciseSwaps)
   );
   if (node) module.exports = api;
   if (root) root.ProgramAuditCore = api;
-})(typeof window !== 'undefined' ? window : null, function (regional, quickAdjust) {
+})(typeof window !== 'undefined' ? window : null, function (regional, quickAdjust, exerciseSwaps) {
   'use strict';
 
   const MAX_GAPS = 5;
@@ -36,29 +41,29 @@
   // (checked in tests/programAudit.test.js).
   const SUGGESTIONS = {
     chest_upper: ['Incline Dumbbell Press', 'Incline Barbell Bench Press'],
-    chest_mid: ['Bench Press', 'Machine Chest Press'],
-    chest_lower: ['Chest Dip', 'Decline Bench Press'],
-    delt_front: ['Overhead Press', 'Dumbbell Shoulder Press'],
-    delt_side: ['Dumbbell Lateral Raise', 'Cable Lateral Raise'],
-    delt_rear: ['Reverse Pec Deck', 'Face Pull'],
-    lats: ['Lat Pulldown', 'Pull Up'],
-    upper_back: ['Chest Supported Row', 'Seated Cable Row'],
-    biceps_long: ['Incline Dumbbell Curl', 'Dumbbell Curl'],
-    biceps_short: ['Preacher Curl', 'Dumbbell Curl'],
-    brachialis: ['Hammer Curl', 'Reverse Curl'],
-    triceps_long: ['Overhead Triceps Extension', 'Overhead Cable Triceps Extension'],
-    triceps_lateral: ['Triceps Pushdown', 'Skull Crusher'],
-    rectus_femoris: ['Leg Extension', 'Sissy Squat'],
-    vasti: ['Leg Press', 'Hack Squat'],
-    hams_bf: ['Seated Leg Curl', 'Romanian Deadlift'],
-    hams_short: ['Seated Leg Curl', 'Lying Leg Curl'],
-    hams_semis: ['Seated Leg Curl', 'Lying Leg Curl'],
-    glute_upper: ['Hip Abduction Machine', 'Cable Hip Abduction'],
-    glute_lower: ['Hip Thrust', 'Glute Bridge'],
-    gastrocs: ['Standing Calf Raise', 'Leg Press Calf Raise'],
-    soleus: ['Seated Calf Raise'],
-    abs_rectus: ['Cable Crunch', 'Hanging Leg Raise'],
-    obliques: ['Pallof Press', 'Cable Woodchop'],
+    chest_mid: ['Bench Press', 'Dumbbell Bench Press', 'Machine Chest Press', 'Push Up'],
+    chest_lower: ['Chest Dip', 'Decline Bench Press', 'Decline Dumbbell Press'],
+    delt_front: ['Overhead Press', 'Dumbbell Shoulder Press', 'Pike Push Up'],
+    delt_side: ['Dumbbell Lateral Raise', 'Cable Lateral Raise', 'Band Lateral Raise'],
+    delt_rear: ['Reverse Pec Deck', 'Face Pull', 'Dumbbell Reverse Fly', 'Band Pull Apart'],
+    lats: ['Lat Pulldown', 'Pull Up', 'Dumbbell Pullover', 'Band Lat Pulldown'],
+    upper_back: ['Chest Supported Row', 'Seated Cable Row', 'Dumbbell Row', 'Band Row'],
+    biceps_long: ['Incline Dumbbell Curl', 'Dumbbell Curl', 'Band Curl'],
+    biceps_short: ['Preacher Curl', 'Concentration Curl', 'Dumbbell Curl', 'Band Curl'],
+    brachialis: ['Hammer Curl', 'Reverse Curl', 'Band Hammer Curl'],
+    triceps_long: ['Overhead Cable Triceps Extension', 'Dumbbell Overhead Triceps Extension', 'Band Overhead Triceps Extension'],
+    triceps_lateral: ['Triceps Pushdown', 'Dumbbell Skull Crusher', 'Diamond Push Up', 'Band Triceps Pushdown'],
+    rectus_femoris: ['Leg Extension', 'Sissy Squat', 'Reverse Nordic Curl'],
+    vasti: ['Leg Press', 'Hack Squat', 'Goblet Squat', 'Split Squat'],
+    hams_bf: ['Seated Leg Curl', 'Romanian Deadlift', 'Dumbbell Romanian Deadlift', 'Single Leg Deadlift'],
+    hams_short: ['Seated Leg Curl', 'Lying Leg Curl', 'Nordic Curl'],
+    hams_semis: ['Seated Leg Curl', 'Lying Leg Curl', 'Nordic Curl'],
+    glute_upper: ['Hip Abduction Machine', 'Cable Hip Abduction', 'Band Hip Abduction'],
+    glute_lower: ['Hip Thrust', 'Dumbbell Hip Thrust', 'Glute Bridge'],
+    gastrocs: ['Standing Calf Raise', 'Leg Press Calf Raise', 'Single Leg Calf Raise'],
+    soleus: ['Seated Calf Raise', 'Dumbbell Seated Calf Raise', 'Bent Knee Calf Raise'],
+    abs_rectus: ['Cable Crunch', 'Hanging Leg Raise', 'Reverse Crunch'],
+    obliques: ['Pallof Press', 'Cable Woodchop', 'Dumbbell Side Bend', 'Side Plank'],
   };
 
   // The region to start with when a whole muscle is missing.
@@ -80,7 +85,8 @@
   const isWarmup = s => /^(w|warm[- ]?up)$/i.test(String((s && s.setType) || '').trim());
 
   function hardSets(ex) {
-    return Array.isArray(ex && ex.sets) ? ex.sets.filter(s => !isWarmup(s)).length : 0;
+    if (!ex) return 0;
+    return Array.isArray(ex.sets) ? ex.sets.filter(s => !isWarmup(s)).length : Math.max(0, Math.floor(Number(ex.sets)) || 0);
   }
 
   // How often each day comes round in a week. Days rotate over the training
@@ -99,7 +105,7 @@
 
   const itemsOf = (day, factor) => ((day && day.exercises) || [])
     .filter(ex => ex && key(ex.name))
-    .map(ex => ({ exercise: String(ex.name).trim(), sets: hardSets(ex) * factor }));
+    .map(ex => ({ exercise: String(ex.name).trim(), sets: hardSets(ex) * factor, muscle: ex.muscle || undefined }));
 
   const gapKey = g => g.muscle + ':' + (g.regionId || '');
 
@@ -140,6 +146,7 @@
     const ex = list[at(fix.name)];
     if (!ex) return { days: out, changed: false };
     if (fix.type === 'more') {
+      if (!Array.isArray(ex.sets)) { ex.sets = hardSets(ex) + fix.sets; return { days: out, changed: true }; }
       const last = ex.sets[ex.sets.length - 1];
       for (let i = 0; i < fix.sets; i++) ex.sets.push(clone(last));
       return { days: out, changed: true };
@@ -150,7 +157,7 @@
       exerciseId: newId(), name: fix.to, notes: '', rirNote: '', rpeNote: '', progressionNotes: '',
       archetypeTags: Array.isArray(ex.archetypeTags) ? ex.archetypeTags : [],
       ...(ex.supersetGroup ? { supersetGroup: ex.supersetGroup } : {}),
-      sets: (ex.sets || []).map(s => ({ ...s, weight: null })),
+      sets: Array.isArray(ex.sets) ? ex.sets.map(s => ({ ...s, weight: null })) : ex.sets,
     };
     return { days: out, changed: true };
   }
@@ -181,9 +188,9 @@
     return gap.regionId ? m.regions.find(r => r.id === gap.regionId).sets : m.sets;
   };
 
-  function fixesFor(days, factor, before, gap) {
+  function fixesFor(days, factor, before, gap, gear) {
     const R = regional();
-    const credits = name => R.getExerciseRegions(name).regions;
+    const options = id => (SUGGESTIONS[id] || []).filter(n => exerciseSwaps().fits(n, gear));
     const target = gap.regionId || FIRST_REGION[gap.muscle];
     const known = new Set(before.gaps.map(gapKey));
     const tryFix = fix => {
@@ -203,7 +210,7 @@
 
     const rows = days.flatMap((d, dayIndex) => ((d && d.exercises) || [])
       .filter(ex => ex && key(ex.name) && hardSets(ex))
-      .map((ex, index) => ({ dayIndex, index, name: String(ex.name).trim(), sets: hardSets(ex), credits: credits(ex.name) })));
+      .map((ex, index) => ({ dayIndex, index, name: String(ex.name).trim(), sets: hardSets(ex), credits: R.getExerciseRegions(ex.name, ex.muscle).regions })));
     const out = [];
 
     // 1. More of a lift that already trains it, else a new exercise.
@@ -215,10 +222,10 @@
     if (existing) {
       out.push(existing);
     } else {
-      const names = SUGGESTIONS[target] || [];
+      const names = options(target);
       const has = name => rows.some(r => key(r.name) === key(name));
       const name = names.find(n => !has(n)) || names[0];
-      const options = days.map((d, dayIndex) => {
+      const onDays = days.map((d, dayIndex) => {
         const t = R.tallyRegions(itemsOf(d, 1));
         const trains = m => (t.muscles[m] || 0) >= 2;
         const total = ((d && d.exercises) || []).reduce((n, ex) => n + hardSets(ex), 0);
@@ -226,7 +233,7 @@
         return { dayIndex, total, fit, taken: ((d && d.exercises) || []).some(ex => ex && key(ex.name) === key(name)) };
       }).filter(o => o.total > 0 && !o.taken)
         .sort((a, b) => b.fit - a.fit || a.total - b.total);
-      if (name && options.length) out.push(sized({ type: 'add', dayIndex: options[0].dayIndex, name }, 5));
+      if (name && onDays.length) out.push(sized({ type: 'add', dayIndex: onDays[0].dayIndex, name }, 5));
     }
 
     // 2. Swap a lift that repeats what the muscle's best-trained region gets.
@@ -241,7 +248,7 @@
         })
         .sort((a, b) => b.index - a.index || a.sets - b.sets);
       for (const r of swaps) {
-        const to = (SUGGESTIONS[gap.regionId] || []).find(n => !rows.some(x => x.dayIndex === r.dayIndex && key(x.name) === key(n)));
+        const to = options(gap.regionId).find(n => !rows.some(x => x.dayIndex === r.dayIndex && key(x.name) === key(n)));
         if (!to) continue;
         const s = tryFix({ type: 'swap', dayIndex: r.dayIndex, name: r.name, to });
         if (s.clears && !s.opens) { out.push(s); break; }
@@ -257,17 +264,23 @@
 
   // { days, weeklySets, multiWeek, gaps: [gap + fixes], moreGaps, muscles, exercises, unmapped }
   // or null when the program has no sets to count.
-  function audit(program) {
+  function audit(program, opts) {
     const days = quickAdjust().baseDays(program);
-    const factor = weeklyFactor(program, days.length);
+    const r = auditDays(days, { ...(opts || {}), factor: weeklyFactor(program, days.length) });
+    return r && { ...r, multiWeek: Array.isArray(program.weeks) && program.weeks.length > 1 };
+  }
+
+  // One training week. opts: { factor, gear, fixes: false to skip the suggestions }
+  function auditDays(days, opts) {
+    const o = opts || {};
+    const factor = o.factor || 1;
     const weekly = days.reduce((n, d) => n + itemsOf(d, factor).reduce((a, i) => a + i.sets, 0), 0);
     if (!weekly) return null;
     const result = analyse(days, factor);
     return {
       days: days.length,
       weeklySets: Math.round(weekly),
-      multiWeek: Array.isArray(program.weeks) && program.weeks.length > 1,
-      gaps: result.gaps.slice(0, MAX_GAPS).map(g => ({ ...g, fixes: fixesFor(days, factor, result, g) })),
+      gaps: result.gaps.slice(0, MAX_GAPS).map(g => ({ ...g, fixes: o.fixes === false ? [] : fixesFor(days, factor, result, g, o.gear) })),
       moreGaps: Math.max(0, result.gaps.length - MAX_GAPS),
       muscles: result.muscles,
       exercises: result.tally.exercises,
@@ -275,5 +288,16 @@
     };
   }
 
-  return { audit, applyFix, weeklyFactor, SUGGESTIONS, MAX_GAPS };
+  // The words for a gap and a fix, shared by every screen that shows them.
+  const count = (n, word) => round1(n) + ' ' + word + (n === 1 ? '' : 's');
+  function gapText(g) {
+    if (g.kind === 'region') return `${count(g.sets, 'set')} a week, against ${round1(g.topSets)} for ${g.topLabel}.`;
+    return g.sets > 0 ? `Only ${count(g.sets, 'set')} a week, counting help from other lifts.` : 'Nothing in this program trains it.';
+  }
+  function fixText(f) {
+    if (f.type === 'swap') return `Swap ${f.name} for ${f.to}`;
+    return f.type === 'more' ? `Add ${count(f.sets, 'set')} to ${f.name}` : `Add ${count(f.sets, 'set')} of ${f.name}`;
+  }
+
+  return { audit, auditDays, gapText, fixText, applyFix, weeklyFactor, SUGGESTIONS, MAX_GAPS };
 });

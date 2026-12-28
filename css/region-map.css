@@ -1,0 +1,21 @@
+/* Region map (src/js/region-map.js): app, coach dashboard, free audit page. */
+.rm { display: flex; flex-direction: column; gap: 10px; }
+.rm-figs { display: flex; justify-content: center; gap: 12px; }
+.rm-fig { flex: 1 1 0; max-width: 190px; margin: 0; text-align: center; }
+.rm-fig svg { display: block; width: 100%; height: auto; }
+.rm-fig figcaption { margin-top: 2px; font-size: 12px; color: var(--text-tertiary, #8c9891); }
+.rm-body { fill: rgba(255, 255, 255, 0.05); }
+.rm-zone { cursor: pointer; stroke: transparent; stroke-width: 2; }
+.rm-zone--none { fill: rgba(255, 255, 255, 0.09); }
+.rm-zone--low { fill: #24513c; }
+.rm-zone--mid { fill: #35936a; }
+.rm-zone--high { fill: #8fe0b8; }
+.rm-zone.is-active { stroke: #f4f7f5; }
+.rm .rm-readout { margin: 0; min-height: 20px; text-align: center; font-size: 14px; color: var(--text-secondary, #b8c2bc); }
+.rm-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; font-size: 12px; color: var(--text-tertiary, #8c9891); }
+.rm-key { display: inline-flex; align-items: center; gap: 5px; }
+.rm-swatch { width: 12px; height: 12px; border-radius: 3px; }
+.rm-swatch--none { background: rgba(255, 255, 255, 0.14); }
+.rm-swatch--low { background: #24513c; }
+.rm-swatch--mid { background: #35936a; }
+.rm-swatch--high { background: #8fe0b8; }

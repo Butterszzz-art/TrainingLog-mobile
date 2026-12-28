@@ -126,6 +126,10 @@ const REGION_RULES = [
     regions: { triceps_lateral: 1, triceps_long: 0.6, chest_lower: 0.4, delt_front: 0.4 },
     evidence: 'moderate', note: 'Upright dips load the triceps more than the chest.' },
 
+  { id: 'sissy_squat', match: /sissy squat|reverse nordic/,
+    regions: { rectus_femoris: 1, vasti: 0.8 },
+    evidence: 'moderate', note: 'Keeping the hips extended stretches the rectus femoris.' },
+
   // ── Back ──
   { id: 'pullover', match: /pullover|straight arm pulldown|straight arm pushdown/,
     regions: { lats: 1, triceps_long: 0.3 },
@@ -248,9 +252,6 @@ const REGION_RULES = [
   { id: 'leg_extension', match: /leg extension|quad extension/,
     regions: { rectus_femoris: 1, vasti: 1 },
     evidence: 'strong', note: 'Leg extensions grow the rectus femoris, which squats barely touch (Ema 2013).' },
-  { id: 'sissy_squat', match: /sissy squat|reverse nordic/,
-    regions: { rectus_femoris: 1, vasti: 0.8 },
-    evidence: 'moderate', note: 'Keeping the hips extended stretches the rectus femoris.' },
   { id: 'lunge', match: /lunge|split squat|step up|bulgarian/,
     regions: { vasti: 1, glute_lower: 0.8, adductors: 0.5, rectus_femoris: 0.3, glute_upper: 0.3 },
     evidence: 'moderate', note: 'Lunges hit quads and glutes; longer strides bias the glutes.' },

@@ -420,6 +420,8 @@
 /* ── Program audit sheet: src/js/program-audit.js ───────────── */
 .pau-body { display: flex; flex-direction: column; gap: 14px; }
 .pau-body p { margin: 0; }
+.pau-gear { display: flex; }
+.pau-gear > button { flex: 1; padding: 0 8px; font-size: 13px; }
 .pau-gaps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
 .pau-gap { display: flex; flex-direction: column; gap: 8px; padding: 14px 0; border-top: 1px solid var(--border-row); }
 .pau-gap-name { font-size: 16px; color: var(--text-primary); }

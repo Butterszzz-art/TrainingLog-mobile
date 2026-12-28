@@ -132,3 +132,22 @@ describe('applyFix', () => {
     expect(out.days).toEqual(out.weeks[0].days);
   });
 });
+
+describe('equipment and set counts', () => {
+  const { auditDays } = require('../src/js/program-audit-core');
+  const { fits } = require('../src/js/exercise-swaps');
+
+  test('suggests only what the equipment allows', () => {
+    ['home', 'body'].forEach(gear => {
+      const added = audit(upperLower(), { gear }).gaps.flatMap(g => g.fixes).map(f => (f.type === 'swap' ? f.to : f.type === 'add' ? f.name : null)).filter(Boolean);
+      expect(added.length).toBeGreaterThan(0);
+      added.forEach(n => expect(fits(n, gear)).toBe(true));
+    });
+  });
+
+  test('reads sets given as a count, like the coach builder', () => {
+    const asCounts = upperLower().days.map(d => ({ name: d.name, exercises: d.exercises.map(e => ({ name: e.name, sets: e.sets.length })) }));
+    const strip = r => r.gaps.map(g => [g.muscle, g.regionId, g.sets, g.fixes.map(f => [f.type, f.name, f.sets, f.after])]);
+    expect(strip(auditDays(asCounts))).toEqual(strip(audit(upperLower())));
+  });
+});

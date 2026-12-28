@@ -752,6 +752,10 @@
   color: var(--text-muted);
 }
 
+.rv-map { margin: 12px 0; }
+.rv-map-segs { display: flex; margin-bottom: 10px; }
+.rv-map-segs > button { flex: 1; }
+
 .rv-gaps {
   margin-bottom: 10px;
   padding: 10px 13px;

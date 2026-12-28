@@ -43,24 +43,15 @@
     if (typeof done === 'function') done();
   }
 
-  function gapText(g) {
-    if (g.kind === 'region') return `${count(g.sets, 'set')} a week, against ${num(g.topSets)} for ${g.topLabel}.`;
-    return g.sets > 0 ? `Only ${count(g.sets, 'set')} a week, counting help from other lifts.` : 'Nothing in this program trains it.';
-  }
-
-  function fixText(f) {
-    if (f.type === 'swap') return `Swap ${f.name} for ${f.to}`;
-    return f.type === 'more' ? `Add ${count(f.sets, 'set')} to ${f.name}` : `Add ${count(f.sets, 'set')} of ${f.name}`;
-  }
-
   function gapHtml(g, gi, withFixes) {
     return `<li class="pau-gap">
         <strong class="pau-gap-name">${esc(g.label)}</strong>
-        <p class="pau-gap-text">${esc(gapText(g))}</p>
+        <p class="pau-gap-text">${esc(Core().gapText(g))}</p>
+        ${withFixes && !g.fixes.length ? '<p class="rv-foot">No good fix with this equipment.</p>' : ''}
         ${withFixes ? g.fixes.map((f, fi) => `
           <button type="button" class="pau-fix" data-gap="${gi}" data-fix="${fi}">
             ${ico(f.type === 'swap' ? 'refresh' : 'plus')}
-            <span class="pau-fix-main">${esc(fixText(f))}<small>${esc(f.day)} · ${num(f.before)} → ${count(f.after, 'set')} a week</small></span>
+            <span class="pau-fix-main">${esc(Core().fixText(f))}<small>${esc(f.day)} · ${num(f.before)} → ${count(f.after, 'set')} a week</small></span>
           </button>`).join('') : ''}
       </li>`;
   }
@@ -78,7 +69,8 @@
         </details>`;
     }).join('');
     const guessed = r.exercises.filter(e => e.source === 'muscle').map(e => e.exercise);
-    return `<details class="pau-all"><summary>Sets per muscle and region</summary><div class="bb-list">${rows}</div></details>
+    const map = window.RegionMap ? window.RegionMap.render(window.RegionMap.fromMuscles(r.muscles)) : '';
+    return `${map}<details class="pau-all"><summary>Sets per muscle and region</summary><div class="bb-list">${rows}</div></details>
       ${guessed.length ? `<p class="rv-foot">Estimated from the muscle only: ${esc(guessed.slice(0, 5).join(', '))}${guessed.length > 5 ? '…' : ''}</p>` : ''}
       ${r.unmapped.length ? `<p class="rv-foot">Not counted (unknown exercise): ${esc(r.unmapped.slice(0, 5).join(', '))}${r.unmapped.length > 5 ? '…' : ''}</p>` : ''}`;
   }
@@ -97,7 +89,10 @@
         + (typeof window.renderLockedCard === 'function'
           ? window.renderLockedCard('Program audit', 'pro', 'See every gap in your program, fix it with one tap, and check sets per muscle region.') : '');
     }
-    return lead + undo
+    const S = window.ExerciseSwaps;
+    const gear = S && total ? `<div class="mx-segs pau-gear" role="group" aria-label="Your equipment">${S.GEAR.map(g =>
+      `<button type="button" data-pau-gear="${g.id}" class="${g.id === S.getGear() ? 'active' : ''}" aria-pressed="${g.id === S.getGear()}">${g.label}</button>`).join('')}</div>` : '';
+    return lead + undo + gear
       + (total ? `<ul class="pau-gaps">${r.gaps.map((g, i) => gapHtml(g, i, true)).join('')}</ul>` : `<p class="pau-clear">${ico('check')}<span>No gaps found. Every main muscle and region gets work.</span></p>`)
       + (r.moreGaps ? `<p class="rv-foot">${count(r.moreGaps, 'more gap')}. Fix these first, then the rest show here.</p>` : '')
       + (r.multiWeek && total ? '<p class="rv-foot">Checked on the first week. A fix changes every week with that exercise or day, except deload and break weeks.</p>' : '')
@@ -106,7 +101,7 @@
   }
 
   function draw() {
-    report = Core().audit(opts.getProgram() || {});
+    report = Core().audit(opts.getProgram() || {}, { gear: window.ExerciseSwaps ? window.ExerciseSwaps.getGear() : 'gym' });
     overlay.querySelector('.pau-body').innerHTML = bodyHtml();
   }
 
@@ -141,6 +136,13 @@
       if (e.target === overlay || e.target.closest('[data-pau-close]')) return close();
       if (e.target.closest('.upgrade-cta-btn')) return close(); // the plans page opens underneath
       if (e.target.closest('[data-pau-undo]')) return run(() => opts.undo(), '');
+      const gear = e.target.closest('[data-pau-gear]');
+      if (gear) {
+        window.ExerciseSwaps.setGear(gear.dataset.pauGear);
+        draw();
+        overlay.querySelector(`[data-pau-gear="${gear.dataset.pauGear}"]`).focus({ preventScroll: true });
+        return undefined;
+      }
       const b = e.target.closest('.pau-fix');
       if (!b) return undefined;
       const gap = report.gaps[Number(b.dataset.gap)];

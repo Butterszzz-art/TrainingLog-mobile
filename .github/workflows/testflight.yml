@@ -22,6 +22,7 @@ on:
       - '**/*.md'
       - 'intake/**'
       - 'pricing.html'
+      - 'split-check.html'
       - 'payment-success.html'
       - '.github/**'
   workflow_dispatch:

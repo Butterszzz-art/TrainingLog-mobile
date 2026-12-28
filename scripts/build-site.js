@@ -6,7 +6,7 @@
 // minus everything that isn't part of the website: native projects, build
 // and server code, tests, docs and repo-only files. Unlike the iOS bundle
 // (codemagic.yaml), the web-only pages stay in: /coach, /intake, /invite,
-// pricing.html, payment-success.html and /.well-known.
+// pricing.html, split-check.html, payment-success.html and /.well-known.
 //
 //   node scripts/build-site.js
 

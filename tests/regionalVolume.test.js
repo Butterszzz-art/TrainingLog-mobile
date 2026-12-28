@@ -45,6 +45,7 @@ describe('region rules', () => {
     ['Leg Extension', 'rectus_femoris'],
     ['Hack Squat', 'vasti'],
     ['Nordic Curl', 'hams_semis'],
+    ['Reverse Nordic Curl', 'rectus_femoris'],
     ['Hip Thrust', 'glute_lower'],
     ['Hip Abduction', 'glute_upper'],
     ['Seated Calf Raise', 'soleus'],
