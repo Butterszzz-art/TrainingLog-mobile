@@ -4285,6 +4285,59 @@ function closeContextMenu() {
   }
 }
 
+/**
+ * ⋮ menu for a workout header (Log list, session cards, History detail).
+ * `items` is [{ label, action }]. The menu sits on <body> so a card's
+ * overflow can't clip it; closeContextMenu() handles taps outside and scroll.
+ */
+function openWorkoutMenu(event, items) {
+  event.preventDefault();
+  event.stopPropagation();
+  const button = event.target.closest('.workout-menu-btn');
+  if (!button) return;
+
+  let menu = document.getElementById('workoutMenu');
+  const wasOpenHere = menu && menu === activeContextMenu && menu._button === button;
+  closeContextMenu();
+  if (wasOpenHere) return;
+
+  menu?.remove();
+  menu = document.createElement('div');
+  menu.id = 'workoutMenu';
+  menu.className = 'context-menu workout-menu';
+  menu._button = button;
+  menu.setAttribute('role', 'menu');
+  menu.addEventListener('click', e => e.stopPropagation());
+  menu.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    closeContextMenu();
+    button.focus();
+  });
+  items.forEach(({ label, action }) => {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.setAttribute('role', 'menuitem');
+    item.textContent = label;
+    item.addEventListener('click', () => {
+      closeContextMenu();
+      action();
+    });
+    menu.appendChild(item);
+  });
+  document.body.appendChild(menu);
+  menu.classList.add('open');
+  activeContextMenu = menu;
+
+  const b = button.getBoundingClientRect();
+  const m = menu.getBoundingClientRect();
+  const below = b.bottom + 4;
+  const top = below + m.height > window.innerHeight - 8 ? b.top - m.height - 4 : below;
+  menu.style.top = `${Math.max(8, top)}px`;
+  menu.style.left = `${Math.max(8, Math.min(b.right - m.width, window.innerWidth - m.width - 8))}px`;
+  menu.querySelector('button')?.focus({ preventScroll: true });
+}
+window.openWorkoutMenu = openWorkoutMenu;
+
 document.addEventListener('click', closeContextMenu);
 if (typeof window !== 'undefined' && window.addEventListener) {
   window.addEventListener('resize', closeContextMenu);
@@ -4487,7 +4540,7 @@ function renderWorkouts() {
     const workoutWrapper = document.createElement('div');
     workoutWrapper.className = 'workout-entry';
 
-    // Header row: toggle button + rename pencil
+    // Header row: toggle button + ⋮ menu
     const headerRow = document.createElement('div');
     headerRow.style.cssText = 'display:flex;align-items:center;gap:6px;';
 
@@ -4499,26 +4552,32 @@ function renderWorkouts() {
     toggleButton.addEventListener('click', () => toggleWorkoutDetails(workoutIndex));
     headerRow.appendChild(toggleButton);
 
-    const renameBtn = document.createElement('button');
-    renameBtn.type = 'button';
-    renameBtn.title = 'Rename workout';
-    renameBtn.style.cssText = 'flex-shrink:0;background:none;border:none;cursor:pointer;font-size:1rem;padding:6px;opacity:0.55;border-radius:6px;color:var(--text-muted);transition:opacity 0.15s;';
-    renameBtn.innerHTML = '<span class="ui-icon">' + ICONS.pencil + '</span>';
-    renameBtn.addEventListener('mouseenter', () => { renameBtn.style.opacity = '1'; });
-    renameBtn.addEventListener('mouseleave', () => { renameBtn.style.opacity = '0.55'; });
-    renameBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
+    const renameWorkout = () => {
       const newName = prompt('Rename workout:', workout.title || `Workout ${workoutIndex + 1}`);
       if (newName && newName.trim()) {
-        const ws = JSON.parse(localStorage.getItem(`workouts_${currentUser}`)) || [];
+        const ws = JSON.parse(localStorage.getItem(`workouts_${_logUser}`)) || [];
         if (ws[workoutIndex]) {
           ws[workoutIndex].title = newName.trim();
-          localStorage.setItem(`workouts_${currentUser}`, JSON.stringify(ws));
+          localStorage.setItem(`workouts_${_logUser}`, JSON.stringify(ws));
           renderWorkouts();
         }
       }
+    };
+
+    const menuBtn = document.createElement('button');
+    menuBtn.type = 'button';
+    menuBtn.className = 'workout-menu-btn';
+    menuBtn.setAttribute('aria-label', 'Workout actions');
+    menuBtn.setAttribute('aria-haspopup', 'menu');
+    menuBtn.innerHTML = '&#8942;';
+    menuBtn.addEventListener('click', event => {
+      const items = [{ label: 'Rename workout', action: renameWorkout }];
+      if (Array.isArray(workout.log) && workout.log.length) {
+        items.unshift({ label: 'Save as template', action: () => openSaveTemplateModal(workout) });
+      }
+      openWorkoutMenu(event, items);
     });
-    headerRow.appendChild(renameBtn);
+    headerRow.appendChild(menuBtn);
     workoutWrapper.appendChild(headerRow);
 
     const details = document.createElement('div');
@@ -5150,7 +5209,8 @@ function buildTemplateFromWorkout(workout, metadata = {}) {
     const sets = Array.from({ length: setCount }, (_, setIndex) => ({
       order: setIndex + 1,
       setType: entry.setTypeArray?.[setIndex] || groupType,
-      targetReps: entry.repRange || entry.repsArray?.[setIndex] || 0,
+      // Reps done first: the loader needs a number, not a "8-12" range.
+      targetReps: Number(entry.repsArray?.[setIndex]) || entry.repRange || 0,
       targetWeight: entry.weightsArray?.[setIndex] || 0,
       groupId
     }));
@@ -5219,28 +5279,34 @@ function persistTemplateRecord(name, templateData, { existingLocalId = null } = 
     });
 }
 
-let _saveTemplateModalWorkoutIndex = null;
+let _saveTemplateModalWorkout = null;
 
 // Save-as-template mini-form: one modal with name/description/tags instead of
 // three chained window.showPrompt() calls. Defaults to whichever workout was
 // actually just ended (same lookup the End Workout rating modal uses) rather
-// than assuming the last array entry is the right one.
-function openSaveTemplateModal(workoutIndex) {
-  const workouts = JSON.parse(localStorage.getItem(`workouts_${currentUser}`)) || [];
-  const idx = typeof workoutIndex === 'number' ? workoutIndex : _findWorkoutIndexForRating(workouts);
-  const workout = idx !== -1 ? workouts[idx] : null;
+// than assuming the last array entry is the right one. Also takes a workout
+// itself, for past sessions that have been archived out of workouts_<user>.
+function openSaveTemplateModal(source) {
+  let workout = source && typeof source === 'object' ? source : null;
+  if (!workout) {
+    const _logUser = window.coachLoggingClient || currentUser;
+    const workouts = JSON.parse(localStorage.getItem(`workouts_${_logUser}`)) || [];
+    const idx = typeof source === 'number' ? source : _findWorkoutIndexForRating(workouts);
+    workout = idx !== -1 ? workouts[idx] : null;
+  }
   if (!workout || !Array.isArray(workout.log) || !workout.log.length) {
     window.showToast('No ended workout with exercises to save as a template.', 'warn');
     return;
   }
 
   closeSaveTemplateModal();
-  _saveTemplateModalWorkoutIndex = idx;
+  _saveTemplateModalWorkout = workout;
 
+  const day = String(workout.date || '').slice(0, 10);
   const fallbackTitle = `Workout on ${workout.date}`;
   const defaultName = (workout.title && workout.title !== fallbackTitle)
     ? workout.title
-    : `Template ${workout.date || (globalThis.AppTime?.today() || new Date().toISOString().slice(0, 10))}`;
+    : `Template ${day || (globalThis.AppTime?.today() || new Date().toISOString().slice(0, 10))}`;
 
   const modal = document.createElement('div');
   modal.className = 'gdpr-modal-overlay';
@@ -5265,11 +5331,11 @@ function openSaveTemplateModal(workoutIndex) {
 
 function closeSaveTemplateModal() {
   document.getElementById('saveTemplateModalOverlay')?.remove();
-  _saveTemplateModalWorkoutIndex = null;
+  _saveTemplateModalWorkout = null;
 }
 
 function confirmSaveTemplateModal() {
-  const idx = _saveTemplateModalWorkoutIndex;
+  const workout = _saveTemplateModalWorkout;
   const name = document.getElementById('saveTemplateModalName')?.value.trim();
   const description = document.getElementById('saveTemplateModalDescription')?.value.trim() || '';
   const tagsRaw = document.getElementById('saveTemplateModalTags')?.value || '';
@@ -5277,8 +5343,6 @@ function confirmSaveTemplateModal() {
 
   if (!name) { window.showToast('Give the template a name.', 'warn'); return; }
 
-  const workouts = JSON.parse(localStorage.getItem(`workouts_${currentUser}`)) || [];
-  const workout = idx !== null ? workouts[idx] : null;
   closeSaveTemplateModal();
   if (!workout) { window.showToast('That workout is no longer available.', 'warn'); return; }
 
@@ -16605,6 +16669,14 @@ function renderSessionHistory() {
     return;
   }
 
+  // ⋮ on a session card: save that session as a template.
+  container.onclick = event => {
+    const menuBtn = event.target.closest('.workout-menu-btn');
+    const workout = menuBtn && workouts[Number(menuBtn.dataset.workoutIndex)];
+    if (!workout) return;
+    openWorkoutMenu(event, [{ label: 'Save as template', action: () => openSaveTemplateModal(workout) }]);
+  };
+
   container.innerHTML = filtered.map(w => {
     const exercises = w.log || [];
     const dateStr = w.date || w.performedAt || '';
@@ -16648,7 +16720,7 @@ function renderSessionHistory() {
 
     const volDisplay = totalVolume > 0 ? (totalVolume >= 1000 ? (totalVolume / 1000).toFixed(1) + 'k' : totalVolume) + ' ' + unit : '—';
 
-    return '<div role="button" tabindex="0" class="session-card" onclick="this.classList.toggle(\'open\')">'
+    return '<div role="button" tabindex="0" class="session-card" onclick="if (!event.target.closest(\'.workout-menu-btn\')) this.classList.toggle(\'open\')">'
       + '<div class="session-card-header">'
       + '<div class="session-card-left">'
       + '<span class="session-card-date">' + dateLabel + '</span>'
@@ -16657,6 +16729,7 @@ function renderSessionHistory() {
       + '<div class="session-card-right">'
       + '<span class="session-card-count">' + exCount + ' exercises</span>'
       + '<span class="session-card-chevron">▸</span>'
+      + (exCount ? '<button type="button" class="workout-menu-btn" data-workout-index="' + w._idx + '" aria-label="Workout actions" aria-haspopup="menu">&#8942;</button>' : '')
       + '</div></div>'
       + '<div class="session-card-body">'
       + exHtml
