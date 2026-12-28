@@ -100,6 +100,7 @@ const APP_SHELL = [
   '/src/js/program-quick-adjust-core.js',
   '/src/js/program-quick-adjust.js',
   '/src/js/exercise-swaps.js',
+  '/src/js/region-map-shapes.js',
   '/src/js/region-map.js',
   '/src/js/program-audit-core.js',
   '/src/js/program-audit.js',

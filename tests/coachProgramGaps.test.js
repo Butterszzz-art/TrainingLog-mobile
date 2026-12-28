@@ -3,7 +3,7 @@ const { JSDOM } = require('jsdom');
 const fs = require('fs');
 const path = require('path');
 const read = p => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
-const SOURCES = ['src/js/program-model.js', 'exerciseMuscleMap.js', 'regionalVolume.js', 'src/js/exercise-swaps.js', 'src/js/region-map.js',
+const SOURCES = ['src/js/program-model.js', 'exerciseMuscleMap.js', 'regionalVolume.js', 'src/js/exercise-swaps.js', 'src/js/region-map-shapes.js', 'src/js/region-map.js',
   'src/js/program-audit-core.js', 'coach/program-builder.js'].map(read);
 
 const row = (id, name, sets, extra) => ({ id, name, sets, repsMin: 8, repsMax: 10, ...extra });
