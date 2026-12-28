@@ -12957,7 +12957,7 @@ function renderExerciseProgress() {
 }
 
 // Pro: hard sets per muscle region (upper chest, side delts, long head…) for
-// the latest week in range. Logic lives in regionalVolume.js.
+// the 7 days up to the last session in range. Logic lives in regionalVolume.js.
 function renderRegionalVolumeSection(workouts) {
   if (typeof computeRegionalVolume !== 'function') return '';
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -12976,11 +12976,13 @@ function renderRegionalVolumeSection(workouts) {
   }
 
   const fmt = (n) => (Math.round(n * 10) / 10).toString();
-  const weekLabel = new Date(rv.latest.weekStart + 'T00:00:00Z')
+  const dayLabel = (key) => new Date(key + 'T00:00:00Z')
     .toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
   const gapItems = rv.gaps.slice(0, 4).map((g) => `<li class="rv-gap">
-      <strong>${esc(g.label)}</strong>: ${fmt(g.sets)} sets vs ${fmt(g.topSets)} for ${esc(g.topLabel.toLowerCase())}.
+      <strong>${esc(g.label)}</strong>: ${g.kind === 'muscle'
+        ? (g.sets > 0 ? `only ${fmt(g.sets)} sets, all from other lifts.` : 'not trained.')
+        : `${fmt(g.sets)} sets vs ${fmt(g.topSets)} for ${esc(g.topLabel.toLowerCase())}.`}
       <span class="rv-gap-tip">${esc(g.tip)}</span>
     </li>`).join('');
 
@@ -13019,8 +13021,9 @@ function renderRegionalVolumeSection(workouts) {
     : '';
 
   return `${heading}
-    <p class="rv-sub">Hard sets per muscle region, week of ${esc(weekLabel)}. A set counts 1 for regions it fully trains and less for regions it trains partly.</p>
-    ${gapItems ? `<div class="rv-gaps"><strong>Lagging regions</strong><ul>${gapItems}</ul></div>` : ''}
+    <p class="rv-sub">Hard sets per muscle region, ${esc(dayLabel(rv.latest.from))} – ${esc(dayLabel(rv.latest.to))}. A set counts 1 for regions it fully trains and less for regions it trains partly.</p>
+    ${gapItems ? `<div class="rv-gaps"><strong>Lagging or missing</strong><ul>${gapItems}</ul></div>` : ''}
+    ${rv.latest.fullWeek ? '' : '<p class="rv-foot">Lagging regions show once you have a full week of training logged.</p>'}
     <div class="bb-list">${muscleBlocks}</div>
     <details class="rv-why">
       <summary>How each exercise was counted</summary>
