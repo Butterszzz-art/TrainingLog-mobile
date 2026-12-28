@@ -2037,6 +2037,49 @@
 #workoutsContainer .workout-entry { margin-bottom: 10px; }
 #workoutsContainer .workout-entry > div > button { margin: 0; }
 
+/* ── Workout header ⋮ menu (Log list, session cards, History) ──── */
+.workout-menu-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.workout-menu-btn:hover { background: rgba(255, 255, 255, 0.06); }
+.session-card-right .workout-menu-btn { margin: -6px -8px -6px -4px; }
+.context-menu.workout-menu {
+  position: fixed;
+  z-index: 1500;
+  min-width: 190px;
+  padding: 6px;
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-default);
+}
+.context-menu.workout-menu button {
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-micro);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-primary);
+  font-size: 14px;
+}
+.context-menu.workout-menu button:hover { background: rgba(255, 255, 255, 0.06); }
+
 /* ── "+ New custom exercise" shortcut under the exercise field ─── */
 #quickNewExerciseBtn.log-quick-new-exercise {
   display: block;

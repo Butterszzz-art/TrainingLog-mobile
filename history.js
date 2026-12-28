@@ -685,6 +685,31 @@ function machineButtonHtml(on, index, label) {
     : `<button type="button" class="hist-machine-btn" data-hist-action="machine" data-ex-index="${index}" aria-pressed="false" aria-label="Mark as different machine" title="Mark as different machine">${WRENCH_SVG}</button>`;
 }
 
+/**
+ * The workout to build a template from: the full record when it's on this
+ * device and holds the same sets (it also has set types and supersets), else
+ * the exercises shown on the page.
+ */
+function templateSourceFor(log) {
+  const shown = (Array.isArray(log?.exercises) ? log.exercises : []).map(ex => {
+    const reps = Array.isArray(ex?.repsArray) ? ex.repsArray : [];
+    const weights = Array.isArray(ex?.weightsArray) ? ex.weightsArray : [];
+    return { exercise: ex?.name || 'Exercise', sets: Math.max(reps.length, weights.length), repsArray: reps, weightsArray: weights };
+  });
+  const base = { title: log?.title, date: String(log?.date || '').slice(0, 10) };
+
+  const src = findSourceWorkout(loadSources(getCurrentUserId()), log);
+  const full = src ? src.list[src.index] : null;
+  const grouping = window.sessionGrouping;
+  if (full && grouping) {
+    const shape = list => list.map(([name, sets]) => `${grouping.exerciseIdFor(name)}:${sets}`).sort().join('|');
+    const same = shape(grouping.groupSessionLog(full.log).map(b => [b.name, b.sets.length]))
+      === shape(shown.map(e => [e.exercise, e.sets]));
+    if (same) return { ...base, log: full.log };
+  }
+  return { ...base, log: shown };
+}
+
 let currentDetailLog = null;
 
 function renderHistoryDetail(containerEl, log) {
@@ -746,7 +771,10 @@ function renderHistoryDetail(containerEl, log) {
         <div class="mx-kicker">${histEsc(dateLabel)}</div>
         <h3 class="hist-title">${histEsc(title)}</h3>
       </div>
-      ${totalVolume > 0 ? `<span class="mx-chip mx-chip--green">${Math.round(totalVolume).toLocaleString()} kg</span>` : ''}
+      <span class="hist-head-end">
+        ${totalVolume > 0 ? `<span class="mx-chip mx-chip--green">${Math.round(totalVolume).toLocaleString()} kg</span>` : ''}
+        ${exercises.length ? '<button type="button" class="workout-menu-btn" aria-label="Workout actions" aria-haspopup="menu">&#8942;</button>' : ''}
+      </span>
     </header>
     ${ratings.length ? `
       <section class="pod pod--hero mx-pod session-rating-summary" aria-label="Session rating">
@@ -851,6 +879,14 @@ export async function renderWorkoutHistory(containerEl = document.getElementById
     if (event.target.closest('#historyBackBtn')) {
       currentDetailLog = null;
       renderHistoryList(containerEl);
+      return;
+    }
+
+    if (event.target.closest('.workout-menu-btn') && currentDetailLog) {
+      const log = currentDetailLog;
+      window.openWorkoutMenu?.(event, [
+        { label: 'Save as template', action: () => window.openSaveTemplateModal(templateSourceFor(log)) }
+      ]);
       return;
     }
 
