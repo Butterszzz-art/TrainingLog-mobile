@@ -1600,6 +1600,16 @@ mark.pi-suggested { background: var(--warning-bg, rgba(168,124,56,.25)); color: 
 /* Volume landmarks (MEV / MAV / MRV) in the program builder. Zone colours:
    below MEV = muted, MEV–MAV = green, MAV–MRV = amber, over MRV = red. */
 .pb-in--muscle { width: 150px; }
+.pb-gaps { display: flex; flex-wrap: wrap; gap: 20px; }
+.pb-gaps-main { flex: 1 1 380px; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.pb-gaps .rm { flex: 0 1 320px; }
+.pb-gaps ul { width: 100%; margin: 0; padding: 0; list-style: none; }
+.pb-gaps li { padding: 10px 0; border-top: 1px solid var(--border); font-size: 0.88rem; }
+.pb-gaps li > span { color: var(--text-sec); }
+.pb-gap-fixes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.pb-gap-fixes .mp-btn--ghost { flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 16px; border-radius: var(--radius-sm, 12px); background: transparent; border: 1px solid var(--border); color: var(--text); text-align: left; }
+.pb-gap-fixes .mp-btn--ghost:hover { border-color: var(--primary); }
+.pb-gap-fixes small { font-family: var(--font-body); font-size: 0.75rem; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--text-sec); }
 .pb-volline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .pb-volline-label { font-family: var(--font-label); font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); margin-right: 4px; }
 .pb-volchip { display: inline-flex; align-items: baseline; gap: 4px; padding: 3px 9px; border-radius: var(--radius-pill, 999px); font-size: 0.78rem; border: 1px solid currentColor; }

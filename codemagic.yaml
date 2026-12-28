@@ -38,6 +38,7 @@ definitions:
                  --exclude='/coach' \
                  --exclude='/intake' \
                  --exclude='/pricing.html' \
+                 --exclude='/split-check.html' \
                  --exclude='/payment-success.html' \
                  --exclude='/invite' \
                  --exclude='/.well-known' \
@@ -249,6 +250,7 @@ workflows:
           - '**/*.md'
           - 'intake/**'
           - 'pricing.html'
+          - 'split-check.html'
           - 'payment-success.html'
           - '.github/**'
 
@@ -386,6 +388,7 @@ workflows:
                    --exclude='/coach' \
                    --exclude='/intake' \
                    --exclude='/pricing.html' \
+                   --exclude='/split-check.html' \
                    --exclude='/payment-success.html' \
                  --exclude='/invite' \
                  --exclude='/.well-known' \
