@@ -73,6 +73,7 @@
 }
 #logHistoryContainer .hist-back .ui-icon { width: 16px; height: 16px; }
 #logHistoryContainer .hist-detail-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; margin: 0 4px 12px; }
+#logHistoryContainer .hist-head-end { flex: none; display: flex; align-items: center; gap: 4px; }
 #logHistoryContainer .hist-title {
   margin: 3px 0 0;
   font-family: var(--font-display);
