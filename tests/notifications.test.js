@@ -218,4 +218,14 @@ describe('coaching notifications', () => {
     N.open(n('cr', { type: 'coach_checkin_request', category: 'coaching', actor: 'Kim', text: 'asked you for a check-in' }));
     expect(seen).toEqual(['clientsTab', 'checkInTab']);
   });
+
+  test('a new check-in opens Clients for the coach; a reviewed one opens that check-in for the client', () => {
+    const { N, w } = setup();
+    const seen = [];
+    w.showTab = t => seen.push(t);
+    w.CoachPhotos = { openThread: d => seen.push(d) };
+    N.open(n('cc', { type: 'client_checkin', category: 'coaching', actor: 'Sam', text: 'checked in', data: { date: '2026-09-20' } }));
+    N.open(n('rv', { type: 'coach_checkin_reviewed', category: 'coaching', actor: 'Kim', text: 'reviewed your check-in', data: { date: '2026-09-20' } }));
+    expect(seen).toEqual(['clientsTab', '2026-09-20']);
+  });
 });

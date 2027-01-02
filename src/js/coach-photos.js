@@ -289,7 +289,7 @@
     if (!force && cache.data && Date.now() - cache.at < THREAD_TTL_MS) return cache.data;
     if (!cache.pending) {
       cache.pending = api$('GET', '/api/client/checkins/comments')
-        .then(d => { cache.data = { byDate: groupComments(d.comments), coaches: arr(d.coaches), photoDates: new Set(arr(d.photoDates)) }; cache.at = Date.now(); return cache.data; })
+        .then(d => { cache.data = { byDate: groupComments(d.comments), coaches: arr(d.coaches), photoDates: new Set(arr(d.photoDates)), reviewed: new Set(arr(d.reviewedDates)) }; cache.at = Date.now(); return cache.data; })
         .finally(() => { cache.pending = null; });
     }
     return cache.pending;
@@ -347,6 +347,15 @@
     root.localStorage.setItem(seenKey(), JSON.stringify(seen));
   }
 
+  // The card's badge starts as Pending; the coach's "Mark reviewed" turns it.
+  function markReviewed(card) {
+    const badge = card && card.querySelector('.ci-tc-status-badge.pending');
+    if (!badge) return;
+    card.setAttribute('data-status', 'reviewed');
+    badge.classList.replace('pending', 'reviewed');
+    badge.innerHTML = `${icon('check')} Reviewed`;
+  }
+
   async function hydrateThreads(container, opts) {
     const o = opts || {};
     const slots = Array.from((container || doc).querySelectorAll('[data-ci-thread]'));
@@ -359,6 +368,7 @@
       const date = slot.getAttribute('data-ci-thread');
       slot.innerHTML = threadHtml(date, data);
       slot.hidden = false;
+      if (data.reviewed.has(date)) markReviewed(slot.closest('.ci-tc'));
     });
     // Comments are "seen" once the history shows them.
     const panel = doc.getElementById('ciPanel_history');

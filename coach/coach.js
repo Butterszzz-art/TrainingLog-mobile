@@ -113,6 +113,16 @@ window.addEventListener('storage', e => {
 // Firebase token expired before watchTokenRefresh replaced it, so mint a new
 // one and retry once; if that still fails the session is gone — back to login.
 async function coachFetch(url, options = {}) {
+  if (!options.method || options.method === 'GET') return coachRequest(url, options);
+  // Counted before and after, so a background refresh that overlaps a save
+  // never puts older data back (refreshRoster).
+  _localWrites++;
+  try { return await coachRequest(url, options); } finally { _localWrites++; }
+}
+
+let _localWrites = 0;
+
+async function coachRequest(url, options) {
   const res = await fetch(url, { ...options, headers: { ...options.headers, ...authHeaders() } });
   if (res.status !== 401) return res;
   const token = await window.firebaseAuth?.currentToken?.({ forceRefresh: true }).catch(() => null);
@@ -149,6 +159,7 @@ async function checkAuth() {
     document.getElementById('headerUser').textContent = _username;
     loadClients();
     loadLeads();
+    loadFormChecks().then(renderWorkspace);
     loadPrograms().then(renderWorkspace);
     loadWorkouts().catch(() => {});
     loadNutritionPlans().catch(() => {});
@@ -190,6 +201,7 @@ async function doCoachLogin() {
     document.getElementById('headerUser').textContent = _username;
     loadClients();
     loadLeads();
+    loadFormChecks().then(renderWorkspace);
     loadPrograms().then(renderWorkspace);
     loadWorkouts().catch(() => {});
     loadNutritionPlans().catch(() => {});
@@ -323,6 +335,115 @@ async function loadClients() {
   renderClientList();
   renderWorkspace();
 }
+
+// ── Background refresh ────────────────────────────────────────
+// New check-ins, messages and form checks show up without a reload: once a
+// minute while this tab is visible, and when you come back to it. Nothing is
+// redrawn unless something changed, a failed refresh keeps what is on screen,
+// and an open client file only offers the update, so typing is never lost.
+const REFRESH_MS = 60000;
+const REFRESH_MIN_GAP_MS = 10000;
+let _refreshing = false;
+let _lastRefreshAt = 0;
+
+async function refreshDashboard() {
+  if (_refreshing || document.hidden || !_username || document.getElementById('appShell').style.display === 'none') return;
+  _refreshing = true;
+  _lastRefreshAt = Date.now();
+  try {
+    const openId = _selectedClientId;
+    const openFile = fileActivity(_clients.find(c => c.id === openId));
+    const [roster, forms] = await Promise.all([refreshRoster(), refreshFormChecks()]);
+    if (roster) { renderSeatMeter(); renderClientList(); }
+    if (roster || forms) renderWorkspace();
+    if (openFile && openId === _selectedClientId && fileActivity(_clients.find(c => c.id === openId)) !== openFile) {
+      document.getElementById('clientFileUpdate').hidden = false;
+    }
+    await refreshOpenThread();
+  } finally { _refreshing = false; }
+}
+
+// → true when the roster changed. Updates the client objects in place: open
+// editors hold on to them.
+async function refreshRoster() {
+  const writes = _localWrites;
+  try {
+    const res = await coachFetch(SERVER_URL + '/api/coach/clients?coachId=' + encodeURIComponent(_username), { headers: authHeaders() });
+    const data = await res.json();
+    if (!res.ok || !data.success || !Array.isArray(data.clients) || writes !== _localWrites) return false;
+    const before = JSON.stringify(_clients);
+    _clients = mergeClients(_clients, data.clients);
+    _clientProSeats = data.clientProSeats || null;
+    const recovered = _clientsLoadError;
+    _clientsLoadError = false;
+    return recovered || JSON.stringify(_clients) !== before;
+  } catch { return false; }
+}
+
+function mergeClients(current, next) {
+  const byId = new Map(current.map(c => [c.id, c]));
+  return next.map(n => {
+    const c = byId.get(n.id);
+    if (!c) return n;
+    Object.keys(c).forEach(k => { if (!(k in n)) delete c[k]; });
+    return Object.assign(c, n);
+  });
+}
+
+// What makes an open client file out of date.
+function fileActivity(c) {
+  return c ? JSON.stringify([c.lastCheckIn, c.latestCheckInData, c.photoDates, c.awaitingReplyDates, c.unreadMessages, c.currentBodyweight, c.workoutsLoggedThisWeek]) : '';
+}
+
+function reloadClientFile() {
+  const tab = document.querySelector('#detailTabs .detail-tab.active')?.dataset.dtab || 'overview';
+  if (_selectedClientId) openClientTab(_selectedClientId, tab);
+}
+
+// → true when the form checks changed. The open one is redrawn only when it
+// changed and no comment is being written.
+async function refreshFormChecks() {
+  const writes = _localWrites;
+  try {
+    const res = await coachFetch(SERVER_URL + '/api/coach/form-checks', { headers: authHeaders() });
+    const data = await res.json();
+    if (!res.ok || !data.success || writes !== _localWrites) return false;
+    const next = data.formChecks || [];
+    if (_formChecks && JSON.stringify(next) === JSON.stringify(_formChecks)) return false;
+    const openOne = list => JSON.stringify((list || []).find(f => f.id === _fcId));
+    const openChanged = openOne(next) !== openOne(_formChecks);
+    _formChecks = next;
+    renderFormCheckList();
+    const box = document.querySelector('#fcDetail textarea');
+    if (openChanged && box && !box.value && document.activeElement !== box) renderFormCheck();
+    return true;
+  } catch { return false; }
+}
+
+// A reply that arrives while its thread is on screen appears there.
+async function refreshOpenThread() {
+  const id = _msgClientId;
+  const onScreen = () => id === _msgClientId && !document.hidden && _activeWorkspaceSection === 'messages'
+    && document.getElementById('clientDetail').style.display === 'none';
+  const c = _clients.find(x => x.id === id);
+  if (!c || !c.unreadMessages || !onScreen()) return;
+  const writes = _localWrites;
+  try {
+    const messages = await fetchThread(id);
+    // Sent something meanwhile: the next refresh has both.
+    if (!onScreen() || writes !== _localWrites) return;
+    _msgThread = messages;
+    markThreadRead(id);
+    renderMessageThread('', { keepPlace: true });
+  } catch { /* tried again next time */ }
+}
+
+setInterval(refreshDashboard, REFRESH_MS);
+function refreshOnReturn() {
+  if (!document.hidden && Date.now() - _lastRefreshAt > REFRESH_MIN_GAP_MS) refreshDashboard();
+}
+document.addEventListener('visibilitychange', refreshOnReturn);
+window.addEventListener('focus', refreshOnReturn);
 
 // ── Render client list ────────────────────────────────────────
 
@@ -518,26 +639,20 @@ function renderWorkspace() {
 
   // "Do this now": every flagged client, most urgent first — the same
   // to-do row pattern as the phone app's Home.
-  // Check-ins with new photos and no comment yet, and client replies, are
-  // on the list too (and open the Check-in tab).
-  const needsReview = c => { const r = photoReview(c); return r.newPhotos.length > 0 || r.replies.length > 0; };
+  // Anything a client is waiting on you for is on the list too, and opens
+  // where you answer it.
   const rank = c => (c.alertStatus === 'action' ? 0 : c.alertStatus === 'watch' ? 1 : 2);
   const flagged = linked
-    .filter(c => c.alertStatus === 'action' || c.alertStatus === 'watch' || needsReview(c))
+    .filter(onToday)
     .sort((a, b) => rank(a) - rank(b) || (a.clientName || '').localeCompare(b.clientName || ''));
   const todoRow = c => {
     const ci = c.latestCheckInData || {};
     const days = daysSinceIso(c.lastCheckIn);
     const alerts = c.alerts || [];
-    const r = photoReview(c);
-    const reviewWhy = [
-      r.newPhotos.length ? (r.newPhotos.length === 1 ? 'New photos to review' : r.newPhotos.length + ' check-ins with new photos') : '',
-      r.replies.length ? 'Replied on their check-in' : '',
-    ].filter(Boolean);
+    const waiting = waitingOnCoach(c);
     const isAlert = c.alertStatus === 'action' || c.alertStatus === 'watch';
-    const why = [...alerts.slice(0, 2).map(a => escapeHtml(a.label)), ...reviewWhy].slice(0, 3).join(' · ') || STATUS_LABEL[c.alertStatus];
-    const open = isAlert ? 'selectClient(\'' + escapeHtml(c.id) + '\')'
-      : 'openClientTab(\'' + escapeHtml(c.id) + '\', \'checkin\')';
+    const why = [...alerts.slice(0, 2).map(a => a.label), ...waiting.map(w => w.why)].map(escapeHtml).join(' · ') || STATUS_LABEL[c.alertStatus];
+    const open = 'openTodayRow(\'' + escapeHtml(c.id) + '\')';
     const facts = [
       ['Sleep', ci.sleep != null ? ci.sleep + '/10' : null],
       ['Energy', ci.energy != null ? ci.energy + '/10' : null],
@@ -549,13 +664,13 @@ function renderWorkspace() {
       + '<span class="ca-todo-text"><strong>' + escapeHtml(c.clientName || 'Unknown') + '</strong>'
       + '<span class="ca-todo-why">' + why + '</span>'
       + (alerts[0] ? '<span class="ca-todo-detail">' + escapeHtml(alerts[0].reason) + '</span>'
-        : r.newPhotos.length ? '<span class="ca-todo-detail">Check-in of ' + escapeHtml(shortDate(r.newPhotos[0])) + ' · no comment from you yet</span>'
-        : r.replies.length ? '<span class="ca-todo-detail">On the check-in of ' + escapeHtml(shortDate(r.replies[0])) + '</span>' : '') + '</span>'
+        : waiting.length ? '<span class="ca-todo-detail">' + escapeHtml(waiting[0].detail) + '</span>' : '') + '</span>'
       + '<span class="ca-todo-facts">' + facts.map(([l, v]) => '<span><b>' + v + '</b>' + l + '</span>').join('') + '</span>'
       + '<span class="ca-todo-cta">Open</span></button>';
   };
   const doneText = _clientsLoadError ? ['Couldn\'t load your clients', 'Check your connection and try again.']
-    : linked.length ? ['Everyone\'s on track', 'No flagged clients right now.']
+    : linked.length && !_formChecks ? ['Nothing else waiting', _formChecksError ? 'Form checks couldn\'t be loaded. Trying again shortly.' : 'Checking form checks…']
+    : linked.length ? ['Everyone\'s on track', 'No alerts, unread messages, check-ins or form checks waiting.']
     : ['No clients yet', 'Use + Invite, or convert a lead.'];
   document.getElementById('wsPriorityCard').innerHTML =
     '<section class="ca-zone"><div class="ca-zone-head"><span class="ca-kicker">' + (flagged.length ? 'Do this now' : 'Done for today') + '</span>'
@@ -617,6 +732,41 @@ function renderWorkspace() {
   if (_activeWorkspaceSection === 'messages') renderMessageList();
 }
 
+// What this client is waiting on the coach for, most pressing first:
+// [{ kind, why, detail, id? }]. Used by Today.
+function waitingOnCoach(c) {
+  const out = [];
+  if (c.unreadMessages) {
+    out.push({ kind: 'message', why: c.unreadMessages === 1 ? 'New message' : c.unreadMessages + ' new messages', detail: c.lastMessageText || 'Waiting for your reply' });
+  }
+  const r = photoReview(c);
+  if (r.replies.length) out.push({ kind: 'checkin', why: 'Replied on their check-in', detail: 'On the check-in of ' + shortDate(r.replies[0]) });
+  const last = String(c.lastCheckIn || '').slice(0, 10);
+  if (r.newPhotos.length) {
+    out.push({ kind: 'checkin', why: r.newPhotos.length === 1 ? 'New photos to review' : r.newPhotos.length + ' check-ins with new photos',
+      detail: 'Check-in of ' + shortDate(r.newPhotos[0]) + ' · no comment from you yet' });
+  }
+  if (isUnreviewed(c) && !r.newPhotos.includes(last)) out.push({ kind: 'checkin', why: 'Check-in to review', detail: 'Checked in ' + shortDate(last) });
+  const forms = (_formChecks || []).filter(f => f.clientUid === c.id && f.status === 'pending');
+  if (forms.length) {
+    out.push({ kind: 'form', why: forms.length === 1 ? 'Form check to review' : forms.length + ' form checks to review', detail: forms[0].exercise || '', id: forms[0].id });
+  }
+  return out;
+}
+
+const onToday = c => c.alertStatus === 'action' || c.alertStatus === 'watch' || waitingOnCoach(c).length > 0;
+
+// A Today row: alerts open the client file, the rest where you answer it.
+function openTodayRow(id) {
+  const c = _clients.find(x => x.id === id);
+  if (!c) return;
+  const first = waitingOnCoach(c)[0];
+  if (c.alertStatus === 'action' || c.alertStatus === 'watch' || !first) { selectClient(id); return; }
+  if (first.kind === 'message') openMessages(id);
+  else if (first.kind === 'form') { railNavGo('formchecks'); openFormCheck(first.id); }
+  else openClientTab(id, 'checkin');
+}
+
 // ── Rail nav (left sidebar) ──────────────────────────────────────
 // One .ws-panel visible at a time. Destinations that aren't built yet
 // (SOON_PAGES) share one panel that says what is planned and where to do
@@ -626,7 +776,7 @@ let _activeWorkspaceSection = 'queue';
 
 function railNavUpdateCounts(counts, templateCount) {
   const el = (id) => document.getElementById(id);
-  if (el('railCountQueue')) el('railCountQueue').textContent = counts.action;
+  if (el('railCountQueue')) el('railCountQueue').textContent = activeClients().filter(onToday).length;
   if (el('railCountClients')) el('railCountClients').textContent = counts.all;
   if (el('railCountTemplates')) el('railCountTemplates').textContent = templateCount;
   if (el('railCountCheckins')) el('railCountCheckins').textContent = getUnreviewedClients().length + getStaleCheckinClients().length;
@@ -653,10 +803,16 @@ function getStaleCheckinClients() {
     .sort((a, b) => b.days - a.days);
 }
 
+// Newest check-in neither marked reviewed nor commented on.
+function isUnreviewed(c) {
+  const last = String(c.lastCheckIn || '').slice(0, 10);
+  return !!last && (!c.reviewedCheckInDate || last > c.reviewedCheckInDate) && !(c.coachCommentDates || []).includes(last);
+}
+
 // Clients whose newest check-in the coach hasn't marked reviewed yet.
 function getUnreviewedClients() {
   return activeClients()
-    .filter(c => c.lastCheckIn && (!c.reviewedCheckInDate || String(c.lastCheckIn).slice(0, 10) > c.reviewedCheckInDate))
+    .filter(isUnreviewed)
     .sort((a, b) => String(b.lastCheckIn).localeCompare(String(a.lastCheckIn)));
 }
 
@@ -713,11 +869,12 @@ function railNavGo(section) {
   // client file is currently open.
   if (document.getElementById('clientDetail').style.display !== 'none') backToWorkspace();
 
+  if (section === 'queue') renderWorkspace();
   if (panel === 'soon') renderSoonPage(section);
   if (section === 'checkins') renderCheckinsList();
   if (section === 'prospects') renderLeadList();
   if (section === 'formchecks') loadFormChecks();
-  if (section === 'messages') { renderMessageList(); loadClients(); }
+  if (section === 'messages') { renderMessageList(); refreshDashboard(); }
   if (section === 'videos') renderCoachVideos();
   if (section === 'exercises') loadCoachExerciseVideos().then(renderTechniqueVideos);
   if (section === 'workouts') renderWorkoutsPage();
@@ -791,6 +948,7 @@ function backToWorkspace() {
   document.getElementById('emptyState').style.display = 'none';
   document.getElementById('workspaceView').style.display = '';
   document.querySelector('.app-shell')?.classList.remove('is-rail-collapsed');
+  if (_activeWorkspaceSection === 'queue') renderWorkspace();
 }
 
 // Full history (check-ins, bodyweight series, weekly sessions) for the
@@ -839,6 +997,7 @@ async function selectClient(id) {
   document.getElementById('workspaceView').style.display = 'none';
   document.getElementById('emptyState').style.display = 'none';
   document.getElementById('clientDetail').style.display = '';
+  document.getElementById('clientFileUpdate').hidden = true;
   // Rail collapses to icon-only while viewing a client file (spec: 72px).
   document.querySelector('.app-shell')?.classList.add('is-rail-collapsed');
 
@@ -3648,11 +3807,16 @@ function renderMessageList() {
   }).join('') : '<div class="client-list-loading">No active clients yet.</div>';
 }
 
-function renderMessageThread(status) {
+// keepPlace: redrawn under the coach's hands, so the cursor and scroll stay.
+function renderMessageThread(status, { keepPlace = false } = {}) {
   const el = document.getElementById('msgThread');
   const c = _clients.find(x => x.id === _msgClientId);
   if (!el || !c) return;
-  const draft = el.querySelector('textarea')?.value || '';
+  const old = el.querySelector('textarea');
+  const draft = old?.value || '';
+  const cursor = keepPlace && old && document.activeElement === old ? [old.selectionStart, old.selectionEnd] : null;
+  const oldScroll = el.querySelector('.msg-scroll');
+  const readingAt = keepPlace && oldScroll && oldScroll.scrollHeight - oldScroll.scrollTop - oldScroll.clientHeight > 40 ? oldScroll.scrollTop : null;
   el.innerHTML = '<div class="pod-row"><span class="ws-list-name">' + escapeHtml(c.clientName || 'Client') + '</span>'
     + '<button class="bulk-action-btn bulk-action-btn--ghost" onclick="selectClient(\'' + escapeHtml(c.id) + '\')">Open client</button></div>'
     + (_msgThread.length
@@ -3669,10 +3833,28 @@ function renderMessageThread(status) {
   input.value = draft;
   input.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sendMessage(); } });
   el.querySelector('#msgCompose').addEventListener('submit', e => { e.preventDefault(); sendMessage(); });
-  const scroller = el.querySelector('.msg-scroll');
-  if (scroller) scroller.scrollTop = scroller.scrollHeight;
   // Send later: clock button, pending scheduled bubbles (coach/scheduled-messages.js).
+  // Before the scroll is restored, so the bubbles don't move the reading place.
   if (window.ScheduledMessages) window.ScheduledMessages.decorateThread(el, c);
+  const list = el.querySelector('.msg-scroll');
+  if (list) list.scrollTop = readingAt ?? list.scrollHeight;
+  if (cursor) { input.focus({ preventScroll: true }); input.setSelectionRange(cursor[0], cursor[1]); }
+}
+
+// Loading a thread also marks it read on the server.
+async function fetchThread(clientId) {
+  const res = await coachFetch(SERVER_URL + '/api/coach/clients/' + encodeURIComponent(clientId) + '/messages', { headers: authHeaders() });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.success) throw new Error(data?.error?.message || 'Could not load the messages.');
+  return data.messages || [];
+}
+
+function markThreadRead(clientId) {
+  _localWrites++; // a roster fetched before this still counts them as unread
+  const c = _clients.find(x => x.id === clientId);
+  if (c) c.unreadMessages = 0;
+  renderMessageList();
+  railNavUpdateCounts(alertCounts(), _programs.length);
 }
 
 // From the rail, a client's "Message" button, or an inbox row.
@@ -3685,15 +3867,11 @@ async function openMessages(clientId) {
   renderMessageList();
   renderMessageThread('Loading…');
   try {
-    const res = await coachFetch(SERVER_URL + '/api/coach/clients/' + encodeURIComponent(clientId) + '/messages', { headers: authHeaders() });
-    const data = await res.json().catch(() => null);
-    if (!res.ok || !data?.success) throw new Error(data?.error?.message || 'Could not load the messages.');
+    const messages = await fetchThread(clientId);
+    markThreadRead(clientId);
     if (_msgClientId !== clientId) return;
-    _msgThread = data.messages || [];
-    c.unreadMessages = 0;
+    _msgThread = messages;
     renderMessageThread();
-    renderMessageList();
-    railNavUpdateCounts(alertCounts(), _programs.length);
   } catch (err) {
     if (_msgClientId === clientId) renderMessageThread(err.message === 'Failed to fetch' ? 'Connection error. Try again.' : err.message);
   }
@@ -3794,6 +3972,7 @@ async function markCheckInReviewed(clientId, date) {
 // at a moment in the video (seconds or m:ss); the first comment marks it
 // reviewed and notifies the client, who can write back.
 let _formChecks = null;
+let _formChecksError = false;
 let _fcId = null;
 
 async function loadFormChecks() {
@@ -3802,7 +3981,9 @@ async function loadFormChecks() {
     const data = await res.json().catch(() => null);
     if (!res.ok || !data?.success) throw new Error(data?.error?.message || 'Could not load the form checks.');
     _formChecks = data.formChecks || [];
+    _formChecksError = false;
   } catch (err) {
+    _formChecksError = true;
     if (!_formChecks) {
       document.getElementById('fcList').innerHTML = '<div class="client-list-loading">' + escapeHtml(err.message === 'Failed to fetch' ? 'Connection error. Try again.' : err.message) + '</div>';
       return;

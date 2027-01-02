@@ -7,6 +7,7 @@
   <link href="../vendor/fonts/fonts.css" rel="stylesheet">
   <link rel="stylesheet" href="../css/tokens.css">
   <link rel="stylesheet" href="../css/design-system.css">
+  <link rel="stylesheet" href="../css/region-map.css">
   <link rel="stylesheet" href="coach.css">
   <link rel="stylesheet" href="../css/profiles.css">
   <link rel="stylesheet" href="coach-app.css">
@@ -484,6 +485,8 @@
              draft/publish state behind it yet, so it stays disabled. -->
         <div class="detail-breadcrumb-bar">
           <button class="ws-breadcrumb" onclick="backToWorkspace()"><span class="ui-icon" data-icon="arrowLeft"></span> All clients</button>
+          <!-- Shown when a background refresh finds news for the open client. -->
+          <button class="capsule-chip capsule-chip--primary" id="clientFileUpdate" onclick="reloadClientFile()" title="Reloads this page; save what you're typing first" hidden>New activity · Show</button>
           <div class="detail-breadcrumb-actions">
             <button class="capsule-chip capsule-chip--neutral" onclick="switchDetailTab('program')">Assign template</button>
             <button class="capsule-chip capsule-chip--neutral" onclick="openMessages(_selectedClientId)">Message</button>
@@ -535,6 +538,11 @@
   <script src="../src/js/program-model.js"></script>
   <script src="../src/js/exercise-videos.js"></script>
   <script src="../exerciseMuscleMap.js"></script>
+  <script src="../regionalVolume.js"></script>
+  <script src="../src/js/exercise-swaps.js"></script>
+  <script src="../src/js/region-map-shapes.js"></script>
+  <script src="../src/js/region-map.js"></script>
+  <script src="../src/js/program-audit-core.js"></script>
   <script src="../src/js/time-budget-core.js"></script>
   <script src="time-efficiency.js"></script>
   <script src="program-builder.js"></script>

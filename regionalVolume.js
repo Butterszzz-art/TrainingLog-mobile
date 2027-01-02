@@ -52,7 +52,9 @@ const MUSCLE_REGIONS = [
     { id: 'vasti', label: 'Vasti (outer & inner quad)', tip: 'Add squats, hack squats or leg presses.' }
   ] },
   { muscle: 'hamstrings', label: 'Hamstrings', regions: [
-    { id: 'hams_bf', label: 'Biceps femoris (outer)', tip: 'Add Romanian deadlifts or seated leg curls.' },
+    { id: 'hams_bf', label: 'Biceps femoris long head (outer)', tip: 'Add Romanian deadlifts or seated leg curls.' },
+    // Crosses only the knee, so hip hinges don't train it.
+    { id: 'hams_short', label: 'Biceps femoris short head', tip: 'Add leg curls — hinges like Romanian deadlifts miss this head.' },
     { id: 'hams_semis', label: 'Semis (inner)', tip: 'Add Nordic curls or seated leg curls.' }
   ] },
   { muscle: 'glutes', label: 'Glutes', regions: [
@@ -71,6 +73,22 @@ const MUSCLE_REGIONS = [
     { id: 'obliques', label: 'Obliques', tip: 'Add woodchops, side bends or Pallof presses.' }
   ] }
 ];
+
+// Muscles most lifters expect a full program to train. With next to no work
+// they are gaps too. The rest (forearms, adductors, core) are often left out
+// on purpose, so they are shown but not flagged.
+const CORE_MUSCLES = {
+  chest: 'Add a flat or incline press.',
+  delts: 'Add lateral raises and an overhead press.',
+  back: 'Add a pulldown or pull-up and a row.',
+  biceps: 'Add curls.',
+  triceps: 'Add pushdowns or overhead extensions.',
+  quads: 'Add a squat, leg press or leg extension.',
+  hamstrings: 'Add leg curls and a hip hinge.',
+  glutes: 'Add hip thrusts, lunges or deep squats.',
+  calves: 'Add straight-knee calf raises (standing or leg press).'
+};
+const UNTRAINED_SETS = 2; // fewer weekly sets than this counts as not trained
 
 const REGION_INDEX = {};
 MUSCLE_REGIONS.forEach((m) => m.regions.forEach((r) => {
@@ -107,6 +125,10 @@ const REGION_RULES = [
   { id: 'triceps_dip', match: /bench dip|triceps? dip|dip machine|dips? triceps/,
     regions: { triceps_lateral: 1, triceps_long: 0.6, chest_lower: 0.4, delt_front: 0.4 },
     evidence: 'moderate', note: 'Upright dips load the triceps more than the chest.' },
+
+  { id: 'sissy_squat', match: /sissy squat|reverse nordic/,
+    regions: { rectus_femoris: 1, vasti: 0.8 },
+    evidence: 'moderate', note: 'Keeping the hips extended stretches the rectus femoris.' },
 
   // ── Back ──
   { id: 'pullover', match: /pullover|straight arm pulldown|straight arm pushdown/,
@@ -161,17 +183,17 @@ const REGION_RULES = [
 
   // ── Hamstrings and hinges (before generic curls) ──
   { id: 'nordic', match: /nordic|glute ham raise|razor curl/,
-    regions: { hams_semis: 1, hams_bf: 0.7, gastrocs: 0.3 },
-    evidence: 'moderate', note: 'Nordic curls grow semitendinosus (inner hamstring) the most (Bourne 2017).' },
+    regions: { hams_semis: 1, hams_short: 1, hams_bf: 0.7, gastrocs: 0.3 },
+    evidence: 'moderate', note: 'Nordic curls grow the semitendinosus (inner hamstring) and the short head most (Bourne 2017).' },
   { id: 'seated_leg_curl', match: /seated (leg|hamstring) curl/,
-    regions: { hams_bf: 1, hams_semis: 1, gastrocs: 0.2 },
+    regions: { hams_bf: 1, hams_semis: 1, hams_short: 1, gastrocs: 0.2 },
     evidence: 'strong', note: 'Curling with the hip bent stretches the hamstrings and grew them more than lying curls (Maeo 2021).' },
   { id: 'leg_curl', match: /leg curl|hamstring curl|lying curl|standing curl machine/,
-    regions: { hams_bf: 1, hams_semis: 1, gastrocs: 0.3 },
+    regions: { hams_bf: 1, hams_semis: 1, hams_short: 1, gastrocs: 0.3 },
     evidence: 'moderate', note: 'Leg curls train both sides of the hamstrings; seated beats lying for growth.' },
   { id: 'hip_hinge', match: /romanian|stiff leg|good morning|\brdl\b|single leg deadlift/,
     regions: { hams_bf: 1, hams_semis: 1, glute_lower: 0.8, erectors: 0.6, adductors: 0.5 },
-    evidence: 'moderate', note: 'Hip hinges load the hamstrings at long lengths; biceps femoris long head and semimembranosus work hardest.' },
+    evidence: 'moderate', note: 'Hip hinges load the hamstrings at long lengths; biceps femoris long head and semimembranosus work hardest. The short head only bends the knee, so it gets nothing.' },
   { id: 'deadlift', match: /deadlift|rack pull/,
     regions: { erectors: 1, glute_lower: 0.8, hams_bf: 0.5, hams_semis: 0.5, vasti: 0.4, adductors: 0.5, traps_upper: 0.5, lats: 0.3, forearms: 0.5 },
     evidence: 'moderate', note: 'Deadlifts are a whole posterior-chain lift led by the lower back and glutes.' },
@@ -230,9 +252,6 @@ const REGION_RULES = [
   { id: 'leg_extension', match: /leg extension|quad extension/,
     regions: { rectus_femoris: 1, vasti: 1 },
     evidence: 'strong', note: 'Leg extensions grow the rectus femoris, which squats barely touch (Ema 2013).' },
-  { id: 'sissy_squat', match: /sissy squat|reverse nordic/,
-    regions: { rectus_femoris: 1, vasti: 0.8 },
-    evidence: 'moderate', note: 'Keeping the hips extended stretches the rectus femoris.' },
   { id: 'lunge', match: /lunge|split squat|step up|bulgarian/,
     regions: { vasti: 1, glute_lower: 0.8, adductors: 0.5, rectus_femoris: 0.3, glute_upper: 0.3 },
     evidence: 'moderate', note: 'Lunges hit quads and glutes; longer strides bias the glutes.' },
@@ -263,7 +282,7 @@ const MUSCLE_FALLBACK = {
   triceps: { triceps_lateral: 1, triceps_long: 0.7 },
   forearms: { forearms: 1 },
   quads: { vasti: 1, rectus_femoris: 0.4 },
-  hamstrings: { hams_bf: 1, hams_semis: 1 },
+  hamstrings: { hams_bf: 1, hams_semis: 1, hams_short: 0.5 },
   glutes: { glute_lower: 1, glute_upper: 0.6 },
   abductors: { glute_upper: 1 },
   adductors: { adductors: 1 },
@@ -346,10 +365,16 @@ const WARMUP_TYPES = new Set(['warmup', 'warm-up', 'warm up', 'w']);
 
 // Hard sets in a log entry: logged sets with reps, warm-ups excluded. Older
 // entries that only store a set count fall back to that count.
-function countWorkingSets(entry) {
+// In a session loaded from a program the sets are laid out ahead of time, so
+// only the ones ticked Done count (same rule as recoveryMap.js).
+function countWorkingSets(entry, planned) {
   if (!entry || typeof entry !== 'object') return 0;
   const reps = Array.isArray(entry.repsArray) ? entry.repsArray : [];
   const types = Array.isArray(entry.setTypeArray) ? entry.setTypeArray : [];
+  if (planned) {
+    const done = Array.isArray(entry.completedArray) ? entry.completedArray : [];
+    return done.filter((d, i) => d && !WARMUP_TYPES.has(String(types[i] || '').toLowerCase())).length;
+  }
   if (reps.length) {
     return reps.filter((r, i) => toNumber(r) > 0 && !WARMUP_TYPES.has(String(types[i] || '').toLowerCase())).length;
   }
@@ -358,112 +383,161 @@ function countWorkingSets(entry) {
 
 const round1 = (n) => Math.round(n * 10) / 10;
 
-// Weekly regional volume for a list of workouts.
-// Returns {
-//   weeks: [{ weekStart, regions: {id: sets}, muscles: {muscle: sets} }],   oldest first
-//   latest: { weekStart, muscles: [{ muscle, label, sets, regions: [{ id, label, sets, share }] }] } | null,
-//   gaps: [{ muscle, regionId, label, sets, topLabel, topSets, tip }],     latest week only
-//   exercises: [{ exercise, sets, source, evidence, note, regions }],     latest week only
-//   unmapped: [exercise names that counted toward nothing]
-// }
-function computeRegionalVolume(workouts) {
-  const source = Array.isArray(workouts) ? workouts : [];
-  const byWeek = {};
-  const exercisesByWeek = {};
+function isPlannedSession(workout) {
+  const meta = workout && workout.metadata;
+  return !!(meta && (meta.planned === true || meta.source === 'program'));
+}
+
+// Region and muscle totals for a list of { exercise, sets, muscle? }.
+// Shared by logged workouts (below) and planned programs (program-audit-core.js).
+// A muscle's sets are its best-trained region per set. Totals are not rounded.
+function tallyRegions(items) {
+  const regions = {};
+  const muscles = {};
+  const byExercise = {};
   const unmapped = new Set();
 
-  source.forEach((workout) => {
-    const weekStart = toIsoWeekStart(workout?.date);
-    if (!weekStart || !Array.isArray(workout?.log)) return;
-    if (!byWeek[weekStart]) byWeek[weekStart] = { regions: {}, muscles: {} };
-    if (!exercisesByWeek[weekStart]) exercisesByWeek[weekStart] = {};
-    const week = byWeek[weekStart];
+  (Array.isArray(items) ? items : []).forEach(({ exercise, sets, muscle }) => {
+    if (!exercise || !(sets > 0)) return;
+    const mapping = getExerciseRegions(exercise, muscle);
+    const regionIds = Object.keys(mapping.regions);
+    if (!regionIds.length) {
+      if (mapping.source === 'none') unmapped.add(exercise); // stretches etc. are skipped quietly
+      return;
+    }
 
-    workout.log.forEach((entry) => {
-      const exercise = entry?.exercise || entry?.name;
-      if (!exercise) return;
-      const sets = countWorkingSets(entry);
-      if (!sets) return;
-      const mapping = getExerciseRegions(exercise, entry?.muscleGroup);
-      const regionIds = Object.keys(mapping.regions);
-      if (!regionIds.length) {
-        if (mapping.source === 'none') unmapped.add(exercise); // stretches etc. are skipped quietly
-        return;
-      }
-
-      const bestPerMuscle = {};
-      regionIds.forEach((id) => {
-        const info = REGION_INDEX[id];
-        if (!info) return;
-        const credit = mapping.regions[id];
-        week.regions[id] = (week.regions[id] || 0) + credit * sets;
-        bestPerMuscle[info.muscle] = Math.max(bestPerMuscle[info.muscle] || 0, credit);
-      });
-      Object.entries(bestPerMuscle).forEach(([muscle, credit]) => {
-        week.muscles[muscle] = (week.muscles[muscle] || 0) + credit * sets;
-      });
-
-      const exStats = exercisesByWeek[weekStart];
-      if (!exStats[exercise]) {
-        exStats[exercise] = {
-          exercise, sets: 0, source: mapping.source, evidence: mapping.evidence, note: mapping.note,
-          regions: regionIds.map((id) => ({ id, label: REGION_INDEX[id]?.label || id, credit: mapping.regions[id] }))
-            .sort((a, b) => b.credit - a.credit)
-        };
-      }
-      exStats[exercise].sets += sets;
+    const bestPerMuscle = {};
+    regionIds.forEach((id) => {
+      const info = REGION_INDEX[id];
+      if (!info) return;
+      const credit = mapping.regions[id];
+      regions[id] = (regions[id] || 0) + credit * sets;
+      bestPerMuscle[info.muscle] = Math.max(bestPerMuscle[info.muscle] || 0, credit);
     });
+    Object.entries(bestPerMuscle).forEach(([m, credit]) => {
+      muscles[m] = (muscles[m] || 0) + credit * sets;
+    });
+
+    if (!byExercise[exercise]) {
+      byExercise[exercise] = {
+        exercise, sets: 0, source: mapping.source, evidence: mapping.evidence, note: mapping.note,
+        regions: regionIds.map((id) => ({ id, label: REGION_INDEX[id]?.label || id, credit: mapping.regions[id] }))
+          .sort((a, b) => b.credit - a.credit)
+      };
+    }
+    byExercise[exercise].sets += sets;
   });
 
+  return {
+    regions, muscles, unmapped: [...unmapped],
+    exercises: Object.values(byExercise).sort((a, b) => b.sets - a.sets)
+  };
+}
+
+// Every muscle with its regions, most-trained first (untrained ones have 0 sets).
+function muscleBreakdown(tally) {
+  return MUSCLE_REGIONS
+    .map((m) => {
+      const sets = round1(tally.muscles[m.muscle] || 0);
+      const regions = m.regions.map((r) => {
+        const regionSets = round1(tally.regions[r.id] || 0);
+        return { id: r.id, label: r.label, sets: regionSets, share: sets > 0 ? Math.min(1, regionSets / sets) : 0 };
+      });
+      return { muscle: m.muscle, label: m.label, sets, regions };
+    })
+    .sort((a, b) => b.sets - a.sets);
+}
+
+// What a week is missing, worst first:
+//   kind 'muscle' — a core muscle with next to no work (regionId null)
+//   kind 'region' — its muscle got real work (4+ sets) but the region got
+//                   under half of what the muscle's best-trained region got
+function findGaps(breakdown) {
+  const untrained = [];
+  const lagging = [];
+  breakdown.forEach((m) => {
+    if (CORE_MUSCLES[m.muscle] && m.sets < UNTRAINED_SETS) {
+      untrained.push({
+        kind: 'muscle', muscle: m.muscle, regionId: null, label: m.label, sets: m.sets,
+        topLabel: null, topSets: 0, tip: CORE_MUSCLES[m.muscle]
+      });
+      return;
+    }
+    if (m.sets < 4 || m.regions.length < 2) return;
+    const top = m.regions.reduce((a, b) => (b.sets > a.sets ? b : a));
+    m.regions.forEach((r) => {
+      if (r.id === top.id || REGION_INDEX[r.id].supporting || r.sets >= top.sets * 0.5) return;
+      lagging.push({
+        kind: 'region', muscle: m.muscle, regionId: r.id, label: r.label, sets: r.sets,
+        topLabel: top.label, topSets: top.sets, tip: REGION_INDEX[r.id].tip
+      });
+    });
+  });
+  untrained.sort((a, b) => a.sets - b.sets);
+  lagging.sort((a, b) => (a.sets / a.topSets) - (b.sets / b.topSets));
+  return [...untrained, ...lagging];
+}
+
+const REGION_DAY_MS = 86400000;
+function toDayMs(dateValue) {
+  const d = new Date(dateValue);
+  return Number.isNaN(d.getTime()) ? null : Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+}
+const dayKey = (ms) => new Date(ms).toISOString().split('T')[0];
+
+// Weekly regional volume for a list of workouts.
+// Returns {
+//   weeks: [{ weekStart, regions: {id: sets}, muscles: {muscle: sets} }],   Mon–Sun, oldest first
+//   latest: { from, to, fullWeek, muscles: [{ muscle, label, sets, regions: [{ id, label, sets, share }] }] } | null,
+//   gaps: see findGaps(); empty until there's a full week to judge,
+//   exercises: [{ exercise, sets, source, evidence, note, regions }],     latest 7 days only
+//   unmapped: [exercise names that counted toward nothing]
+// }
+// "Latest" is the 7 days ending on the last session, not the calendar week:
+// on a Tuesday a calendar week holds one or two sessions, and everything not
+// trained yet would look like a gap.
+function computeRegionalVolume(workouts) {
+  const sessions = [];
+  (Array.isArray(workouts) ? workouts : []).forEach((workout) => {
+    const day = toDayMs(workout?.date);
+    if (day === null || !Array.isArray(workout?.log)) return;
+    const planned = isPlannedSession(workout);
+    const items = workout.log
+      .map((entry) => ({
+        exercise: entry?.exercise || entry?.name, sets: countWorkingSets(entry, planned), muscle: entry?.muscleGroup
+      }))
+      .filter((item) => item.exercise && item.sets > 0);
+    if (items.length) sessions.push({ day, items });
+  });
+  if (!sessions.length) return { weeks: [], latest: null, gaps: [], exercises: [], unmapped: [] };
+
+  const byWeek = {};
+  sessions.forEach((s) => {
+    const weekStart = toIsoWeekStart(s.day);
+    (byWeek[weekStart] = byWeek[weekStart] || []).push(...s.items);
+  });
+  const roundAll = (totals) => Object.fromEntries(Object.entries(totals).map(([k, v]) => [k, round1(v)]));
+  const unmapped = new Set();
   const weeks = Object.keys(byWeek).sort().map((weekStart) => {
-    const w = byWeek[weekStart];
-    const regions = {};
-    const muscles = {};
-    Object.entries(w.regions).forEach(([id, v]) => { regions[id] = round1(v); });
-    Object.entries(w.muscles).forEach(([m, v]) => { muscles[m] = round1(v); });
-    return { weekStart, regions, muscles };
+    const tally = tallyRegions(byWeek[weekStart]);
+    tally.unmapped.forEach((name) => unmapped.add(name));
+    return { weekStart, regions: roundAll(tally.regions), muscles: roundAll(tally.muscles) };
   });
 
-  const last = weeks[weeks.length - 1];
-  let latest = null;
-  const gaps = [];
-  if (last) {
-    latest = {
-      weekStart: last.weekStart,
-      muscles: MUSCLE_REGIONS
-        .map((m) => {
-          const sets = last.muscles[m.muscle] || 0;
-          const regions = m.regions.map((r) => {
-            const regionSets = last.regions[r.id] || 0;
-            return { id: r.id, label: r.label, sets: regionSets, share: sets > 0 ? Math.min(1, regionSets / sets) : 0 };
-          });
-          return { muscle: m.muscle, label: m.label, sets, regions };
-        })
-        .filter((m) => m.sets > 0)
-        .sort((a, b) => b.sets - a.sets)
-    };
+  const to = Math.max(...sessions.map((s) => s.day));
+  const from = to - 6 * REGION_DAY_MS;
+  const tally = tallyRegions(sessions.filter((s) => s.day >= from).flatMap((s) => s.items));
+  const breakdown = muscleBreakdown(tally);
+  // Someone who started this week hasn't had the chance to train everything.
+  const fullWeek = sessions.some((s) => s.day <= from);
 
-    // A region is a gap when its muscle got real work (4+ sets) but the
-    // region got under half of what the muscle's best-trained region got.
-    latest.muscles.forEach((m) => {
-      if (m.sets < 4 || m.regions.length < 2) return;
-      const top = m.regions.reduce((a, b) => (b.sets > a.sets ? b : a));
-      m.regions.forEach((r) => {
-        if (r.id === top.id || REGION_INDEX[r.id].supporting || r.sets >= top.sets * 0.5) return;
-        gaps.push({
-          muscle: m.muscle, regionId: r.id, label: r.label, sets: r.sets,
-          topLabel: top.label, topSets: top.sets, tip: REGION_INDEX[r.id].tip
-        });
-      });
-    });
-    gaps.sort((a, b) => (a.sets / a.topSets) - (b.sets / b.topSets));
-  }
-
-  const exercises = last
-    ? Object.values(exercisesByWeek[last.weekStart] || {}).sort((a, b) => b.sets - a.sets)
-    : [];
-
-  return { weeks, latest, gaps, exercises, unmapped: [...unmapped] };
+  return {
+    weeks,
+    latest: { from: dayKey(from), to: dayKey(to), fullWeek, muscles: breakdown.filter((m) => m.sets > 0) },
+    gaps: fullWeek ? findGaps(breakdown) : [],
+    exercises: tally.exercises,
+    unmapped: [...unmapped]
+  };
 }
 
 if (typeof module !== 'undefined') {
@@ -472,7 +546,10 @@ if (typeof module !== 'undefined') {
     REGION_RULES,
     getExerciseRegions,
     countWorkingSets,
-    computeRegionalVolume
+    computeRegionalVolume,
+    tallyRegions,
+    muscleBreakdown,
+    findGaps
   };
 }
 
@@ -480,4 +557,5 @@ if (typeof window !== 'undefined') {
   window.MUSCLE_REGIONS = MUSCLE_REGIONS;
   window.getExerciseRegions = getExerciseRegions;
   window.computeRegionalVolume = computeRegionalVolume;
+  window.RegionalVolume = { MUSCLE_REGIONS, getExerciseRegions, tallyRegions, muscleBreakdown, findGaps };
 }

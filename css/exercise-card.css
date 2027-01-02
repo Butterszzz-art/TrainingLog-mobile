@@ -692,6 +692,12 @@
   color: var(--text-primary, #fff);
   font-size: 13.5px;
 }
+#workoutsContainer .replace-ex-gear + .replace-ex-chips { flex-direction: column; }
+#workoutsContainer .replace-ex-gear + .replace-ex-chips .replace-ex-chip { width: 100%; min-height: 48px; margin: 0; border-radius: 12px; box-shadow: none; text-align: left; }
+#workoutsContainer .replace-ex-gear { display: flex; margin-top: 8px; }
+#workoutsContainer .replace-ex-gear > button { flex: 1; padding: 0 6px; font-size: 13px; }
+#workoutsContainer .replace-ex-chip small { display: block; margin-top: 2px; font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--text-tertiary); }
+#workoutsContainer .replace-ex-none { margin: 8px 0; font-size: 14px; color: var(--text-secondary); }
 #workoutsContainer .replace-ex-row { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
 #workoutsContainer .replace-ex-input { flex: 1 1 auto; min-width: 0; min-height: 44px; margin: 0; }
 #workoutsContainer .replace-ex-go {

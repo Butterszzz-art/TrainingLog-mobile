@@ -1189,6 +1189,7 @@
           </div>
 
           <button type="button" class="pbv2-save-btn" id="pbv2SaveFinalBtn"><span>Save Program</span>${ico('check')}</button>
+          <button type="button" class="pbv2-advanced-btn pbv2-advanced-btn--block" id="pbv2AuditBtn">${ico('target')}<span>Find gaps</span></button>
           <button type="button" class="pbv2-advanced-btn pbv2-advanced-btn--block" id="pbv2ExportPdfBtn">${ico('fileText')}<span>Export as PDF</span></button>
 
           <details class="pbv2-save-advanced">
@@ -1227,6 +1228,17 @@
       wrap.querySelector('#pbv2AssignNotes').addEventListener('input', e => { advancedForm.assignmentNotes = e.target.value; });
 
       wrap.querySelector('#pbv2SaveFinalBtn').addEventListener('click', saveFinal);
+      wrap.querySelector('#pbv2AuditBtn').addEventListener('click', () => {
+        if (!window.ProgramAudit) return;
+        let before = null;
+        window.ProgramAudit.open({
+          title: 'Gaps in this program',
+          getProgram: () => draft,
+          apply: changed => { before = draft; draft = core.normalizeDraft(changed); persistDraft(); },
+          undo: () => { if (before) { draft = before; before = null; persistDraft(); } },
+          onClose: render,
+        });
+      });
       wrap.querySelector('#pbv2ExportPdfBtn').addEventListener('click', () => exportProgramPDF(core.normalizeDraft(draft)));
       wrap.querySelector('#pbv2SaveTplBtn').addEventListener('click', saveTemplate);
       wrap.querySelector('#pbv2AssignBtn').addEventListener('click', assignToClient);
@@ -1543,6 +1555,7 @@
           <button type="button" class="prog-card-del" data-idx="${origIdx}">Delete</button>
         </div>
         ${following ? `<button type="button" class="prog-card-stop">${ico('x')}<span>Stop following</span></button>` : ''}
+        ${progId(prog) && window.ProgramAudit ? `<button type="button" class="prog-card-audit">${ico('target')}<span>Find gaps</span></button>` : ''}
         <button type="button" class="prog-card-analyse">${ico('sparkles')}<span>Analyse with AI</span></button>
         <p class="ai-usage-note" data-ai-usage hidden></p>
       `;
@@ -1554,6 +1567,9 @@
 
       const adjustBtn = card.querySelector('.prog-card-adjust');
       if (adjustBtn) adjustBtn.addEventListener('click', () => window.openProgramQuickAdjust(progId(prog)));
+
+      const auditBtn = card.querySelector('.prog-card-audit');
+      if (auditBtn) auditBtn.addEventListener('click', () => openSavedAudit(progId(prog), prog.name || prog.title));
 
       card.querySelector('.prog-card-load').addEventListener('click', () => {
         // Load this program into the draft and switch to builder
@@ -1715,6 +1731,29 @@
     return before;
   }
 
+  // Put back what writeProgram() returned.
+  function restoreProgram(id, stores) {
+    Object.entries(stores).forEach(([key, prev]) => {
+      const list = readList(key);
+      const i = list.findIndex(p => sameProg(p, id));
+      if (i !== -1) { list[i] = prev; localStorage.setItem(key, JSON.stringify(list)); }
+    });
+    if (typeof window.renderTodayProgramCard === 'function') window.renderTodayProgramCard();
+  }
+
+  // My Programs → Find gaps (program-audit.js).
+  function openSavedAudit(id, name) {
+    let before = null;
+    let touched = false;
+    window.ProgramAudit.open({
+      title: 'Gaps in ' + (name || 'this program'),
+      getProgram: () => phonePrograms().find(p => sameProg(p, id)),
+      apply: changed => { before = writeProgram(id, changed); touched = true; },
+      undo: () => { if (before) { restoreProgram(id, before); before = null; } },
+      onClose: () => { if (touched) renderProgramList(); },
+    });
+  }
+
   function renderPhoneAdjust(mount) {
     const Q = window.ProgramQuickAdjustCore;
     const programs = phonePrograms();
@@ -1761,13 +1800,8 @@
       },
       undo: async () => {
         if (!phoneUndo) return;
-        Object.entries(phoneUndo.stores).forEach(([key, prev]) => {
-          const list = readList(key);
-          const i = list.findIndex(p => sameProg(p, phoneUndo.id));
-          if (i !== -1) { list[i] = prev; localStorage.setItem(key, JSON.stringify(list)); }
-        });
+        restoreProgram(phoneUndo.id, phoneUndo.stores);
         phoneUndo = null;
-        if (typeof window.renderTodayProgramCard === 'function') window.renderTodayProgramCard();
       },
     });
   }

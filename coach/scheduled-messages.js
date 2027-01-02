@@ -238,7 +238,7 @@
   }
 
   function rerenderThread(clientId) {
-    if (g('_msgClientId') === clientId && typeof global.renderMessageThread === 'function') global.renderMessageThread();
+    if (g('_msgClientId') === clientId && typeof global.renderMessageThread === 'function') global.renderMessageThread('', { keepPlace: true });
   }
 
   // Called at the end of renderMessageThread: clock button, the pending
@@ -308,7 +308,6 @@
       });
       list.appendChild(b);
     });
-    list.scrollTop = list.scrollHeight;
   }
 
   async function sendNow(clientId, m, btn) {

@@ -11340,7 +11340,13 @@ function openReplaceExercise(card, workoutIndex, entryIndexes) {
   const muscleOf = typeof getMuscleGroup === 'function' ? getMuscleGroup : null;
   const muscle = muscleOf ? muscleOf(current) : null;
   const names = Array.from(document.querySelectorAll('#exerciseSuggestions option')).map(o => o.value);
-  const alternatives = muscle && muscle !== 'other'
+  // Closest lifts for the same muscle regions and the equipment at hand
+  // (exercise-swaps.js); same-muscle names when it doesn't know the lift.
+  const swaps = window.ExerciseSwaps;
+  const inSession = (workouts[workoutIndex].log || []).map(e => e && e.exercise).filter(Boolean);
+  const ranked = swaps ? swaps.rank(current, { gear: swaps.getGear(), muscle, exclude: inSession }) : [];
+  const knows = !!swaps && swaps.rank(current, { gear: 'gym', muscle, exclude: inSession }).length > 0;
+  const alternatives = !knows && muscle && muscle !== 'other'
     ? names.filter(n => n.toLowerCase() !== current.toLowerCase() && muscleOf(n) === muscle).slice(0, 6)
     : [];
 
@@ -11349,6 +11355,12 @@ function openReplaceExercise(card, workoutIndex, entryIndexes) {
   const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   box.innerHTML = `
     <div class="replace-ex-head"><span class="replace-ex-kicker">Replace ${esc(current)}</span></div>
+    ${knows ? `
+      <div class="mx-segs replace-ex-gear" role="group" aria-label="Your equipment">
+        ${swaps.GEAR.map(g => `<button type="button" data-gear="${g.id}" class="${g.id === swaps.getGear() ? 'active' : ''}" aria-pressed="${g.id === swaps.getGear()}">${g.label}</button>`).join('')}
+      </div>
+      ${ranked.length ? `<div class="replace-ex-chips">${ranked.map(r => `<button type="button" class="replace-ex-chip" data-name="${esc(r.name)}">${esc(r.name)}<small>${Math.round(r.match * 100)}% same regions · ${swaps.POSITION_LABEL[r.position]}</small></button>`).join('')}</div>`
+        : '<p class="replace-ex-none">No close match with this equipment. Type any exercise below.</p>'}` : ''}
     ${alternatives.length ? `<div class="replace-ex-chips">${alternatives.map(n => `<button type="button" class="replace-ex-chip" data-name="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : ''}
     <div class="replace-ex-row">
       <input type="text" class="replace-ex-input" list="exerciseSuggestions" placeholder="Exercise name…" autocomplete="off" aria-label="New exercise">
@@ -11360,6 +11372,10 @@ function openReplaceExercise(card, workoutIndex, entryIndexes) {
   const apply = name => {
     if (replaceLogExercise(workoutIndex, entryIndexes, name)) box.remove();
   };
+  box.querySelectorAll('[data-gear]').forEach(b => b.addEventListener('click', () => {
+    swaps.setGear(b.dataset.gear);
+    openReplaceExercise(card, workoutIndex, entryIndexes);
+  }));
   box.querySelectorAll('.replace-ex-chip').forEach(b => b.addEventListener('click', () => apply(b.dataset.name)));
   box.querySelector('.replace-ex-go').addEventListener('click', () => apply(input.value));
   box.querySelector('.replace-ex-cancel').addEventListener('click', () => box.remove());
@@ -13029,8 +13045,36 @@ function renderExerciseProgress() {
   renderExerciseSummaryCards(map, container, currentMetric);
 }
 
+// The program Today follows, as saved, or null.
+function activeProgramForMap() {
+  const core = window.programBuilderV2Core;
+  const user = window.currentUser || currentUser;
+  const active = core?.activeProgramRecord ? core.activeProgramRecord(window, { userId: user }) : null;
+  if (!active) return null;
+  for (const key of ['programs_' + user, 'programs']) {
+    try {
+      const list = JSON.parse(localStorage.getItem(key) || '[]');
+      const hit = Array.isArray(list) && list.find(p => p && (p.programId === active.programId || p.id === active.programId));
+      if (hit) return hit;
+    } catch { /* try the next list */ }
+  }
+  return null;
+}
+
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest?.('[data-rv-map]');
+  const box = btn?.closest('.rv-map');
+  if (!box) return;
+  box.querySelectorAll('[data-rv-map]').forEach((b) => {
+    const on = b === btn;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+  box.querySelectorAll('[data-rv-view]').forEach((v) => { v.hidden = v.dataset.rvView !== btn.dataset.rvMap; });
+});
+
 // Pro: hard sets per muscle region (upper chest, side delts, long head…) for
-// the latest week in range. Logic lives in regionalVolume.js.
+// the 7 days up to the last session in range. Logic lives in regionalVolume.js.
 function renderRegionalVolumeSection(workouts) {
   if (typeof computeRegionalVolume !== 'function') return '';
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -13049,11 +13093,31 @@ function renderRegionalVolumeSection(workouts) {
   }
 
   const fmt = (n) => (Math.round(n * 10) / 10).toString();
-  const weekLabel = new Date(rv.latest.weekStart + 'T00:00:00Z')
+  const dayLabel = (key) => new Date(key + 'T00:00:00Z')
     .toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
+  // Done vs planned: the same map for the program the lifter follows.
+  const mapHtml = (() => {
+    if (!window.RegionMap) return '';
+    const done = window.RegionMap.render(window.RegionMap.fromMuscles(rv.latest.muscles));
+    const program = activeProgramForMap();
+    const plan = program && window.ProgramAuditCore ? window.ProgramAuditCore.audit(program, { fixes: false }) : null;
+    if (!plan) return `<div class="rv-map">${done}</div>`;
+    return `<div class="rv-map">
+      <div class="mx-segs rv-map-segs" role="group" aria-label="Sets done or planned">
+        <button type="button" class="active" aria-pressed="true" data-rv-map="done">Done</button>
+        <button type="button" aria-pressed="false" data-rv-map="plan">Planned</button>
+      </div>
+      <div data-rv-view="done">${done}</div>
+      <div data-rv-view="plan" hidden>${window.RegionMap.render(window.RegionMap.fromMuscles(plan.muscles))}
+        <p class="rv-foot">A normal week of ${esc(program.name || program.title || 'your program')}.</p></div>
+    </div>`;
+  })();
+
   const gapItems = rv.gaps.slice(0, 4).map((g) => `<li class="rv-gap">
-      <strong>${esc(g.label)}</strong>: ${fmt(g.sets)} sets vs ${fmt(g.topSets)} for ${esc(g.topLabel.toLowerCase())}.
+      <strong>${esc(g.label)}</strong>: ${g.kind === 'muscle'
+        ? (g.sets > 0 ? `only ${fmt(g.sets)} sets, all from other lifts.` : 'not trained.')
+        : `${fmt(g.sets)} sets vs ${fmt(g.topSets)} for ${esc(g.topLabel.toLowerCase())}.`}
       <span class="rv-gap-tip">${esc(g.tip)}</span>
     </li>`).join('');
 
@@ -13092,8 +13156,10 @@ function renderRegionalVolumeSection(workouts) {
     : '';
 
   return `${heading}
-    <p class="rv-sub">Hard sets per muscle region, week of ${esc(weekLabel)}. A set counts 1 for regions it fully trains and less for regions it trains partly.</p>
-    ${gapItems ? `<div class="rv-gaps"><strong>Lagging regions</strong><ul>${gapItems}</ul></div>` : ''}
+    <p class="rv-sub">Hard sets per muscle region, ${esc(dayLabel(rv.latest.from))} – ${esc(dayLabel(rv.latest.to))}. A set counts 1 for regions it fully trains and less for regions it trains partly.</p>
+    ${gapItems ? `<div class="rv-gaps"><strong>Lagging or missing</strong><ul>${gapItems}</ul></div>` : ''}
+    ${rv.latest.fullWeek ? '' : '<p class="rv-foot">Lagging regions show once you have a full week of training logged.</p>'}
+    ${mapHtml}
     <div class="bb-list">${muscleBlocks}</div>
     <details class="rv-why">
       <summary>How each exercise was counted</summary>

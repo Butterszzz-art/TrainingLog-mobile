@@ -45,6 +45,7 @@ describe('region rules', () => {
     ['Leg Extension', 'rectus_femoris'],
     ['Hack Squat', 'vasti'],
     ['Nordic Curl', 'hams_semis'],
+    ['Reverse Nordic Curl', 'rectus_femoris'],
     ['Hip Thrust', 'glute_lower'],
     ['Hip Abduction', 'glute_upper'],
     ['Seated Calf Raise', 'soleus'],
@@ -153,5 +154,46 @@ describe('computeRegionalVolume', () => {
 
   test('handles empty input', () => {
     expect(computeRegionalVolume([])).toEqual({ weeks: [], latest: null, gaps: [], exercises: [], unmapped: [] });
+  });
+
+  test('hip hinges do not train the hamstring short head; leg curls do', () => {
+    expect(getExerciseRegions('Romanian Deadlift').regions.hams_short).toBeUndefined();
+    expect(getExerciseRegions('Seated Leg Curl').regions.hams_short).toBe(1);
+    const r = computeRegionalVolume([
+      { date: '2026-10-19', log: [{ exercise: 'Romanian Deadlift', sets: 4 }] },
+      { date: '2026-10-26', log: [{ exercise: 'Romanian Deadlift', sets: 6 }] }
+    ]);
+    expect(r.gaps.find((g) => g.regionId === 'hams_short')).toMatchObject({ kind: 'region', sets: 0 });
+  });
+
+  test('flags core muscles that were not trained at all', () => {
+    const calves = result.gaps.find((g) => g.muscle === 'calves');
+    expect(calves).toMatchObject({ kind: 'muscle', regionId: null, sets: 0, topLabel: null });
+    expect(result.gaps.find((g) => g.muscle === 'forearms')).toBeFalsy();
+  });
+
+  test('the latest week is the 7 days up to the last session, not the calendar week', () => {
+    const r = computeRegionalVolume([
+      { date: '2026-10-19', log: [{ exercise: 'Bench Press', sets: 3 }] },
+      { date: '2026-10-21', log: [{ exercise: 'Leg Press', sets: 5 }] },
+      { date: '2026-10-27', log: [{ exercise: 'Bench Press', sets: 4 }] } // a Tuesday
+    ]);
+    expect(r.latest).toMatchObject({ from: '2026-10-21', to: '2026-10-27', fullWeek: true });
+    expect(r.latest.muscles.find((m) => m.muscle === 'quads').sets).toBe(5);
+    expect(r.latest.muscles.find((m) => m.muscle === 'chest').sets).toBe(4);
+  });
+
+  test('no gaps before there is a full week to judge', () => {
+    const r = computeRegionalVolume([{ date: '2026-10-26', log: [{ exercise: 'Bench Press', sets: 5 }] }]);
+    expect(r.latest.fullWeek).toBe(false);
+    expect(r.gaps).toEqual([]);
+  });
+
+  test('sets laid out from a program count once ticked Done', () => {
+    const entry = { exercise: 'Bench Press', repsArray: [8, 8, 8], completedArray: [true, false, false] };
+    const planned = { date: '2026-10-29', metadata: { planned: true }, log: [entry] };
+    expect(computeRegionalVolume([planned]).latest.muscles.find((m) => m.muscle === 'chest').sets).toBe(1);
+    entry.completedArray = [];
+    expect(computeRegionalVolume([planned]).latest).toBeNull();
   });
 });
