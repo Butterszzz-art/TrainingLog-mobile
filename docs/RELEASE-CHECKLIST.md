@@ -95,7 +95,7 @@ Base URL: `https://us-central1-pocketcoach-280c4.cloudfunctions.net/api`
 ## 4. App (TrainingLog-mobile)
 - [x] KvK number and correspondence address are filled in in `terms.html` and `privacy.html`.
 - [ ] In `codemagic.yaml`, set `APP_STORE_APPLE_ID` to the numeric Apple ID, so build numbers continue from the latest TestFlight build.
-- [ ] The marketing version is `APP_VERSION` in `codemagic.yaml` (1.0.0).
+- [ ] The marketing version is `APP_VERSION` in `codemagic.yaml` (1.0.1).
 - [ ] Keep `submit_to_app_store: false` until the TestFlight script below passes.
 
 ## 5. TestFlight sandbox test script
