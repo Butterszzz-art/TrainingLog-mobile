@@ -392,7 +392,7 @@ function mergeClients(current, next) {
 
 // What makes an open client file out of date.
 function fileActivity(c) {
-  return c ? JSON.stringify([c.lastCheckIn, c.latestCheckInData, c.photoDates, c.awaitingReplyDates, c.unreadMessages, c.currentBodyweight, c.workoutsLoggedThisWeek]) : '';
+  return c ? JSON.stringify([c.lastCheckIn, c.latestCheckInData, c.photoDates, c.awaitingReplyDates, c.awaitingWorkoutReplies, c.unreadMessages, c.currentBodyweight, c.workoutsLoggedThisWeek]) : '';
 }
 
 function reloadClientFile() {
@@ -741,6 +741,11 @@ function waitingOnCoach(c) {
   }
   const r = photoReview(c);
   if (r.replies.length) out.push({ kind: 'checkin', why: 'Replied on their check-in', detail: 'On the check-in of ' + shortDate(r.replies[0]) });
+  const lifts = c.awaitingWorkoutReplies || [];
+  if (lifts.length) {
+    out.push({ kind: 'workout', why: lifts.length === 1 ? 'Commented on a workout' : 'Commented on ' + lifts.length + ' workouts',
+      detail: (lifts[0].title || 'Workout') + ' · ' + shortDate(lifts[0].date), workout: lifts[0] });
+  }
   const last = String(c.lastCheckIn || '').slice(0, 10);
   if (r.newPhotos.length) {
     out.push({ kind: 'checkin', why: r.newPhotos.length === 1 ? 'New photos to review' : r.newPhotos.length + ' check-ins with new photos',
@@ -764,6 +769,7 @@ function openTodayRow(id) {
   if (c.alertStatus === 'action' || c.alertStatus === 'watch' || !first) { selectClient(id); return; }
   if (first.kind === 'message') openMessages(id);
   else if (first.kind === 'form') { railNavGo('formchecks'); openFormCheck(first.id); }
+  else if (first.kind === 'workout') openWorkoutThread(id, first.workout);
   else openClientTab(id, 'checkin');
 }
 
@@ -2749,15 +2755,33 @@ async function mountMealPlanner(c) {
 // and activity-review.js.
 const TRAINING_LOG_DAYS = 112;
 const TRAINING_LOG_FRESH_MS = 5 * 60 * 1000;
-let _workoutLogCache = {}; // clientId -> { workouts, activity, at }, each { data } | { code, message }
-let _trainingView = {};    // clientId -> { end, filter, off (unticked points), draft }
+let _workoutLogCache = {}; // clientId -> { workouts, activity, comments, at }, the first two { data } | { code, message }
+let _trainingView = {};    // clientId -> { end, filter, off (unticked points), draft, open (workout id), replies (unsent, by workout id) }
 
 function openTraining() {
   const c = _clients.find(x => x.id === _selectedClientId);
   if (!c || c.status === 'pending') return;
   const cached = _workoutLogCache[c.id];
-  if (cached && Date.now() - cached.at < TRAINING_LOG_FRESH_MS) return renderTraining(c);
+  if (cached && Date.now() - cached.at < TRAINING_LOG_FRESH_MS && !workoutCommentsBehind(c, cached)) return renderTraining(c);
   loadWorkoutLog(c);
+}
+
+// The roster says a client wrote last on a workout and the loaded comments
+// don't show it yet.
+function workoutCommentsBehind(c, cached) {
+  return (c.awaitingWorkoutReplies || []).some(w => (cached.comments || []).filter(m => m.workoutId === w.workoutId).pop()?.author !== 'client');
+}
+
+// A Today row: the week of that workout, with it open.
+async function openWorkoutThread(id, workout) {
+  const TR = window.TrainingReview;
+  const today = TR.localIso(new Date());
+  const view = _trainingView[id] = _trainingView[id] || {};
+  view.end = workout.date > TR.addDays(today, -TR.WINDOW) ? null : workout.date;
+  view.open = workout.workoutId;
+  view.scroll = true;
+  await openClientTab(id, 'training');
+  showWorkoutThread(id);
 }
 
 async function loadWorkoutLog(c) {
@@ -2774,12 +2798,99 @@ async function loadWorkoutLog(c) {
       return { code: 'network', message: 'Could not reach the server.' };
     }
   };
-  const [workouts, activity] = await Promise.all([
+  // null: an older server, or it could not be loaded. Then nothing about
+  // comments is shown.
+  const readComments = async () => {
+    try {
+      const res = await coachFetch(workoutCommentsUrl(c.id), { headers: authHeaders() });
+      const data = await res.json().catch(() => null);
+      return res.ok && data?.success && Array.isArray(data.comments) ? data.comments : null;
+    } catch { return null; }
+  };
+  const [workouts, activity, comments] = await Promise.all([
     read('workout-log', 'log', 'Could not load the workouts.'),
     read('activity', 'activity', 'Could not load cardio and steps.'),
+    readComments(),
   ]);
-  _workoutLogCache[c.id] = { workouts, activity, at: Date.now() };
-  if (_selectedClientId === c.id) renderTraining(c);
+  _workoutLogCache[c.id] = { workouts, activity, comments, at: Date.now() };
+  if (_selectedClientId !== c.id) return;
+  renderTraining(c);
+  showWorkoutThread(c.id);
+}
+
+// Once, after opening a workout from Today.
+function showWorkoutThread(id) {
+  const view = _trainingView[id];
+  if (!view?.scroll) return;
+  const slot = document.querySelector('#dtab_training [data-wc-thread="' + CSS.escape(view.open) + '"]');
+  if (!slot) return;
+  view.scroll = false;
+  slot.scrollIntoView({ block: 'center' });
+}
+
+const workoutCommentsUrl = clientId => SERVER_URL + '/api/coach/clients/' + encodeURIComponent(clientId) + '/workout-comments';
+
+// The comments under one workout ({ id, date, title }) in the Training tab.
+function workoutThreadHtml(c, w) {
+  const comments = _workoutLogCache[c.id]?.comments;
+  if (!comments) return '';
+  const list = comments.filter(m => m.workoutId === w.id);
+  const waiting = (c.awaitingWorkoutReplies || []).some(x => x.workoutId === w.id);
+  const draft = _trainingView[c.id]?.replies?.[w.id] || '';
+  return '<div class="ci-thread" data-wc-thread="' + escapeHtml(w.id) + '" data-date="' + escapeHtml(w.date) + '" data-title="' + escapeHtml(w.title || '') + '">'
+    + '<div class="ci-thread-head"><span class="d-card-title">Comments</span>' + (list.length ? '<span class="ca-chip">' + list.length + '</span>' : '') + '</div>'
+    + (list.length ? '<div class="ci-msgs">' + list.map(m => '<div class="ci-msg ci-msg--' + (m.author === 'coach' ? 'coach' : 'client') + '"><div class="ci-msg-meta"><b>'
+      + (m.author === 'coach' ? 'You' : escapeHtml(c.clientName || m.authorName || 'Client')) + '</b><span>' + escapeHtml(commentTime(m.createdAt)) + '</span></div>'
+      + '<div class="ci-msg-text">' + escapeHtml(m.text) + '</div></div>').join('') + '</div>' : '')
+    + '<form class="ci-compose"><textarea class="d-input ci-compose-input" rows="2" maxlength="1000" placeholder="Comment on this workout…" aria-label="Comment on the workout of ' + escapeHtml(shortDate(w.date) || w.date) + '">' + escapeHtml(draft) + '</textarea>'
+    + '<div class="ci-compose-row">' + (waiting ? '<button type="button" class="bulk-action-btn bulk-action-btn--ghost" data-wc-done>No reply needed</button>' : '')
+    + '<button type="submit" class="bulk-action-btn">' + ic('send') + ' Send</button></div></form></div>';
+}
+
+// Sends the comment in `slot`, or with `done` takes the workout off Today.
+async function answerWorkoutThread(c, slot, done) {
+  const w = { id: slot.dataset.wcThread, date: slot.dataset.date, title: slot.dataset.title };
+  const input = slot.querySelector('textarea');
+  const text = input.value.trim();
+  if (!done && !text) { input.focus(); return; }
+  slot.querySelectorAll('button').forEach(b => { b.disabled = true; });
+  try {
+    const res = await coachFetch(workoutCommentsUrl(c.id) + (done ? '/done' : ''), {
+      method: 'POST', headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify(done ? { workoutId: w.id } : { workoutId: w.id, date: w.date, title: w.title, text }),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.success) throw new Error(data?.error?.message || 'Could not send the comment.');
+    c.awaitingWorkoutReplies = data.awaiting || [];
+    const cached = _workoutLogCache[c.id];
+    if (!done) {
+      if (cached?.comments) cached.comments = [...cached.comments, data.comment];
+      delete _trainingView[c.id]?.replies?.[w.id];
+    }
+    renderWorkspace();
+    if (!slot.isConnected) return;
+    slot.outerHTML = workoutThreadHtml(c, w);
+    const fresh = document.querySelector('#dtab_training [data-wc-thread="' + CSS.escape(w.id) + '"]');
+    if (fresh) composeStatus(fresh, done ? 'Off your Today list.' : 'Sent. ' + (c.clientName || 'Your client') + ' gets a notification.');
+  } catch (err) {
+    slot.querySelectorAll('button').forEach(b => { b.disabled = false; });
+    composeStatus(slot, err.message === 'Failed to fetch' ? 'Connection error. Try again.' : err.message, true);
+  }
+}
+
+// Comments on workouts that aren't in the loaded log (older, deleted, or no
+// longer shared), so a waiting reply can still be answered.
+function otherWorkoutThreads(c, sessions) {
+  const comments = _workoutLogCache[c.id]?.comments || [];
+  const have = new Set((sessions || []).map(s => s.id));
+  const rest = new Map();
+  comments.forEach(m => { if (!have.has(m.workoutId)) rest.set(m.workoutId, { id: m.workoutId, date: m.workoutDate, title: m.workoutTitle }); });
+  if (!rest.size) return '';
+  const waiting = new Set((c.awaitingWorkoutReplies || []).map(x => x.workoutId));
+  return '<div class="d-card">' + cardHead('Comments on other workouts')
+    + [...rest.values()].sort((a, b) => b.date.localeCompare(a.date)).map(w => '<details class="fl-day"' + (waiting.has(w.id) ? ' open' : '') + '><summary><span class="fl-date">' + escapeHtml(shortDate(w.date)) + '</span><b>' + escapeHtml(w.title || 'Workout') + '</b></summary>'
+      + workoutThreadHtml(c, w) + '</details>').join('')
+    + '<p class="ws-empty-note">These workouts are older, deleted or no longer shared.</p></div>';
 }
 
 function renderTraining(c) {
@@ -2790,7 +2901,22 @@ function renderTraining(c) {
     el.innerHTML = '<div class="d-card"><p class="ws-empty-note">' + escapeHtml(text) + '</p>'
       + (retry ? '<button type="button" class="bulk-action-btn" data-tr="refresh">Try again</button>' : '') + '</div>';
   };
+  el.onsubmit = e => {
+    const slot = e.target.closest('[data-wc-thread]');
+    if (!slot) return;
+    e.preventDefault();
+    answerWorkoutThread(c, slot);
+  };
+  // What's being written survives a redraw (another filter or week).
+  el.oninput = e => {
+    const slot = e.target.closest('[data-wc-thread]');
+    if (!slot) return;
+    const view = _trainingView[c.id] = _trainingView[c.id] || {};
+    (view.replies = view.replies || {})[slot.dataset.wcThread] = e.target.value;
+  };
   el.onclick = e => {
+    const doneBtn = e.target.closest('[data-wc-done]');
+    if (doneBtn) return void answerWorkoutThread(c, doneBtn.closest('[data-wc-thread]'), true);
     const b = e.target.closest('[data-tr],[data-tr-filter],[data-tr-point]');
     if (!b || b.disabled) return;
     const view = _trainingView[c.id] = _trainingView[c.id] || {};
@@ -2820,7 +2946,8 @@ function renderTraining(c) {
   const { workouts, activity } = cached;
   const noWorkouts = workouts.code === 'coach.workout_log_not_shared';
   const noActivity = activity.code === 'coach.activity_not_shared';
-  if (noWorkouts && noActivity) {
+  const others = otherWorkoutThreads(c, workouts.data?.sessions);
+  if (noWorkouts && noActivity && !others) {
     return note(first + ' hasn’t shared their full workouts, cardio or steps with you yet. The app asks them once on Home; they can also turn them on in Settings → Your Coach.', true);
   }
   if (workouts.code && activity.code && !noWorkouts && !noActivity) return note(workouts.message, true);
@@ -2830,7 +2957,7 @@ function renderTraining(c) {
   const today = TR.localIso(new Date());
   const end = view.end || today;
   const program = (_programs || []).find(p => p.id === c.currentProgramId);
-  const helpers = { cardHead, bigTile, meter };
+  const helpers = { cardHead, bigTile, meter, openId: view.open, thread: s => workoutThreadHtml(c, { id: s.id, date: s.date, title: s.day || s.title }) };
   const log = workouts.data && workouts.data.sessions.length ? workouts.data : null;
   el.innerHTML = TR.html({
     log, client: c, today, end, filter: view.filter,
@@ -2851,7 +2978,7 @@ function renderTraining(c) {
         : first + ' hasn’t logged any workouts in the last ' + Math.round(TRAINING_LOG_DAYS / 7) + ' weeks.'),
     activity: activity.data ? window.ActivityReview.html({ activity: activity.data, end, today, helpers })
       : card(noActivity ? first + ' hasn’t shared their cardio and steps with you. They can turn it on in Settings → Your Coach → Cardio and steps.' : activity.message),
-  });
+  }) + others;
 }
 
 // The 7 days on screen as a page to save as PDF (review-report.js), with the

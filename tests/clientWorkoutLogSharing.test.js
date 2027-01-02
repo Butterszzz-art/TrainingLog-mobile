@@ -128,3 +128,23 @@ test('steps in the share: tracker history fills in days the ring missed the end 
   expect(buildShareSnapshot(store, 'ana', new Date(2026, 11, 22, 12)).activity)
     .toEqual({ steps: { '2026-12-20': 11000, '2026-12-21': 8000 }, stepsGoal: 9000 });
 });
+
+test('Workout notes is a separate switch, off until turned on, and needs Full workouts', async () => {
+  const withNotes = { ...UNDECIDED, workoutNotes: false };
+  let t = await setup({ decided: withNotes, sharing: { ...DEFAULTS, workoutNotes: false } });
+  const sw = () => t.$('[data-yc-share="workoutNotes"]');
+  expect(sw().disabled).toBe(true);
+  expect(t.w.coachWorkoutSharing()).toEqual({ known: true, logs: false, notes: false, coachName: 'coach<y' });
+  t.$('[data-yc-share="workoutLogs"]').click(); await t.settle();
+  expect(sw().disabled).toBe(false);
+  expect(sw().getAttribute('aria-checked')).toBe('false');
+  expect(t.puts).toEqual([{ workoutLogs: true }]); // never turned on along with it
+  await t.w.setCoachWorkoutNotes(true);
+  expect(t.puts[1]).toEqual({ workoutNotes: true });
+  expect(sw().getAttribute('aria-checked')).toBe('true');
+  expect(t.w.coachWorkoutSharing().notes).toBe(true);
+  // A server without it: no switch.
+  t = await setup();
+  expect(sw()).toBeNull();
+  expect(t.w.coachWorkoutSharing().known).toBe(false);
+});

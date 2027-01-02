@@ -3527,6 +3527,9 @@ function createExerciseCard(workoutIndex, entryIndex, entry, block = null, rawLo
   }
 
   titleBlock.appendChild(titleRow);
+  // Swapped from, skip reason and note (workout-coach.js).
+  const coachLines = window.WorkoutCoach?.linesHtml(entry);
+  if (coachLines) titleBlock.insertAdjacentHTML('beforeend', coachLines);
   header.appendChild(titleBlock);
 
   // Trend only against sessions at the same gym on the same machine — a
@@ -4291,6 +4294,7 @@ function openContextMenu(event, workoutIndex, entryIndex, setIndex = null, block
       if (_grp.moveExercise(_wLog, _blockIdx, 1)) addButton('Move Down', () => moveLogExercise(workoutIndex, _blockIdx, 1));
     }
     if (window.SetComplete?.replaceExercise) addButton('Replace Exercise', () => openReplaceExercise(card, workoutIndex, _blockIdx));
+    (window.WorkoutCoach?.menuItems(workoutIndex, _blockIdx) || []).forEach(i => addButton(i.label, i.action));
     addButton(_entryForMenu?.maxedOut ? 'Un-mark Maxed Out' : 'Mark as Maxed Out', () => toggleMaxedOut(workoutIndex, _blockIdx));
     addButton(_entryForMenu?.sessionCtx?.altMachine ? 'Same machine as usual' : 'Different machine', () => toggleAltMachineEntry(workoutIndex, _blockIdx));
     addButton('Delete Exercise', () => removeLogEntry(workoutIndex, _blockIdx));
@@ -4497,6 +4501,7 @@ function openSessionRatingModal(workoutIndex) {
             <div class="tl-seg-ends"><span>${q.low}</span><span>${q.high}</span></div>
           </div>`;
         }).join('')}
+        ${window.WorkoutCoach?.finishHtml(workout) || ''}
         <button type="button" class="tl-sheet-link" onclick="saveEndedWorkoutAsTemplateFromRating()">
           <span class="tl-q-icon">${icon('save')}</span>
           <span>Save as template</span>
@@ -4509,6 +4514,7 @@ function openSessionRatingModal(workoutIndex) {
       </footer>
     </div>`;
   document.body.appendChild(modal);
+  window.WorkoutCoach?.wireFinish(modal, workout);
 
   modal.querySelectorAll('.tl-seg-btn').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -4539,18 +4545,21 @@ function openSessionRatingModal(workoutIndex) {
 function submitSessionRating() {
   const workoutIndex = _sessionRatingWorkoutIndex;
   const draft = _sessionRatingDraft;
+  const forCoach = window.WorkoutCoach?.readFinish(document.getElementById('sessionRatingModalOverlay')) || null;
   closeSessionRatingModal();
   if (workoutIndex === null) return;
 
   const _logUser = window.coachLoggingClient || currentUser;
   const workouts = JSON.parse(localStorage.getItem(`workouts_${_logUser}`)) || [];
   const workout = workouts[workoutIndex];
-  if (!workout || !Object.keys(draft).length) return;
+  const rated = Object.keys(draft).length > 0;
+  if (!workout || (!rated && !forCoach)) return;
 
-  workout.sessionRating = { ...draft, ratedAt: new Date().toISOString() };
+  if (rated) workout.sessionRating = { ...draft, ratedAt: new Date().toISOString() };
+  if (forCoach) window.WorkoutCoach.applyFinish(workout, forCoach);
   localStorage.setItem(`workouts_${_logUser}`, JSON.stringify(workouts));
   renderWorkouts();
-  if (typeof window.showToast === 'function') window.showToast('Session rating saved.');
+  if (typeof window.showToast === 'function') window.showToast(rated ? 'Session rating saved.' : 'Saved.');
 }
 
 // Lets the End Workout flow itself offer "Save as Template" right when the
@@ -4708,6 +4717,8 @@ function renderWorkouts() {
       }
     }
 
+    meta.insertAdjacentHTML('beforeend', window.WorkoutCoach?.slotHtml(workout) || '');
+
     const rateSessionButton = document.createElement('button');
     rateSessionButton.type = 'button';
     rateSessionButton.className = 'rate-session-btn workout-action';
@@ -4740,6 +4751,7 @@ function renderWorkouts() {
     localStorage.setItem(`workouts_${_logUser}`, JSON.stringify(workouts));
   }
 
+  window.WorkoutCoach?.hydrate();
   renderWorkoutHistory();
   if (document.getElementById('progressTab').classList.contains('active')) {
     showWorkoutProgress();
@@ -5476,6 +5488,7 @@ function loadResistanceTemplateById(templateId, opts = {}) {
 
   const workouts = JSON.parse(localStorage.getItem(`workouts_${currentUser}`)) || [];
   workouts.push({
+    id: newWorkoutId(), // without one it isn't synced (workout-sync.js)
     title: template.title || selectedTemplate?.name || `Template Workout ${localDateKey()}`,
     date: localDateKey(),
     metadata: {
@@ -16869,7 +16882,7 @@ function renderSessionHistory() {
       }
 
       return '<div class="session-exercise">'
-        + '<span class="session-ex-name">' + name + muscleTag + '</span>'
+        + '<span class="session-ex-name">' + name + muscleTag + (window.WorkoutCoach?.linesHtml(ex) || '') + '</span>'
         + '<span class="session-ex-detail">' + detail + '</span>'
         + '</div>';
     }).join('');
@@ -16893,8 +16906,9 @@ function renderSessionHistory() {
       + '<div class="session-summary-item"><span>Sets:</span><span class="session-summary-val">' + totalSets + '</span></div>'
       + '<div class="session-summary-item"><span>Volume:</span><span class="session-summary-val">' + volDisplay + '</span></div>'
       + '<div class="session-summary-item"><span>Exercises:</span><span class="session-summary-val">' + exCount + '</span></div>'
-      + '</div></div></div>';
+      + '</div>' + (window.WorkoutCoach?.slotHtml(w) || '') + '</div></div>';
   }).join('');
+  window.WorkoutCoach?.hydrate();
 }
 
 // 90d and All are Pro: free accounts get a lock on them, and a Pro range
