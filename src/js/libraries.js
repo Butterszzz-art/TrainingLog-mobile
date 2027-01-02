@@ -188,12 +188,13 @@
 
     const rows = filtered.slice(0, 40).map(e => {
       const stats = getExerciseStats(e.name);
+      // A real button: opens Progress → Exercise on this lift's history.
       return `
-      <div class="sq-row">
-        <span class="sq-name">${e.name}</span>
+      <button type="button" class="sq-row sq-row--tap sq-row-btn" data-history-exercise="${_attr(e.name)}" aria-label="${_attr(e.name)} history">
+        <span class="sq-name">${_html(e.name)}</span>
         <span class="sq-summary">${_formatDate(e.lastDate)}${e.lastReps != null ? ' &middot; ' + e.lastReps + (e.lastWeight != null ? '×' + e.lastWeight : '') : ''}</span>
         <span class="sq-e1rm">${stats && stats.bestE1rm ? stats.bestE1rm + ' kg' : '—'}</span>
-      </div>`;
+      </button>`;
     }).join('');
 
     el.innerHTML = `
@@ -209,13 +210,25 @@
         <span role="button" tabindex="0" class="pill" onclick="showTab('posingTab')">Posing</span>
       </div>
     `;
+    el.querySelectorAll('[data-history-exercise]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (typeof global.openExerciseHistory === 'function') global.openExerciseHistory(btn.getAttribute('data-history-exercise'));
+      });
+    });
   }
+
+  function _html(v) {
+    return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  const _attr = _html;
 
   global.renderLibraries = renderLibraries;
   global.selectLibraryGroup = selectLibraryGroup;
   global.getExerciseStats = getExerciseStats;
   global.getCoarseMuscleGroup = _coarseGroup;
+  // The app's one e1RM formula (lift-history-core.js uses it).
+  global.libraryE1rm = _e1rm;
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { renderLibraries, selectLibraryGroup, getExerciseStats, getCoarseMuscleGroup: _coarseGroup };
+    module.exports = { renderLibraries, selectLibraryGroup, getExerciseStats, getCoarseMuscleGroup: _coarseGroup, e1rm: _e1rm };
   }
 })(typeof window !== 'undefined' ? window : globalThis);

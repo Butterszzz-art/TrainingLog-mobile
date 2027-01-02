@@ -919,6 +919,11 @@ function toggleBulk(id) {
   const bar = document.getElementById('bulkBar');
   bar.style.display = _bulkSelected.size > 0 ? '' : 'none';
   document.getElementById('bulkCount').textContent = _bulkSelected.size + ' selected';
+  const later = document.getElementById('bulkLaterBtn');
+  if (later && window.ScheduledMessages) {
+    later.hidden = !window.ScheduledMessages.isAvailable();
+    if (_bulkSelected.size) window.ScheduledMessages.probe([..._bulkSelected][0]).then(ok => { later.hidden = ok === false; });
+  }
   renderClientList();
 }
 
@@ -942,6 +947,21 @@ async function bulkMessage() {
   _bulkSelected.clear();
   document.getElementById('bulkBar').style.display = 'none';
   renderClientList();
+}
+
+// The bulk bar's "Send later": one scheduled message per selected client,
+// at the same local time for each (coach/scheduled-messages.js).
+function bulkMessageLater() {
+  const clients = activeClients().filter(c => _bulkSelected.has(c.id));
+  if (!clients.length || !window.ScheduledMessages) return;
+  window.ScheduledMessages.openSheet({
+    clientIds: clients.map(c => c.id),
+    onDone: () => {
+      _bulkSelected.clear();
+      document.getElementById('bulkBar').style.display = 'none';
+      renderClientList();
+    },
+  });
 }
 
 // ── Select client ─────────────────────────────────────────────
@@ -3940,8 +3960,11 @@ function renderMessageThread(status, { keepPlace = false } = {}) {
   input.value = draft;
   input.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sendMessage(); } });
   el.querySelector('#msgCompose').addEventListener('submit', e => { e.preventDefault(); sendMessage(); });
-  const scroller = el.querySelector('.msg-scroll');
-  if (scroller) scroller.scrollTop = readingAt ?? scroller.scrollHeight;
+  // Send later: clock button, pending scheduled bubbles (coach/scheduled-messages.js).
+  // Before the scroll is restored, so the bubbles don't move the reading place.
+  if (window.ScheduledMessages) window.ScheduledMessages.decorateThread(el, c);
+  const list = el.querySelector('.msg-scroll');
+  if (list) list.scrollTop = readingAt ?? list.scrollHeight;
   if (cursor) { input.focus({ preventScroll: true }); input.setSelectionRange(cursor[0], cursor[1]); }
 }
 

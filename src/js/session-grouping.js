@@ -152,11 +152,13 @@
   const PER_SET_ARRAYS = [
     'repsArray', 'weightsArray', 'rpeArray', 'rirArray', 'dropsetArray', 'restPauseArray',
     'unilateralArray', 'sideRepsArray', 'skippedArray', 'completedArray', 'setTypeArray', 'advancedArray',
+    'setCompare', 'plannedWeightsArray',
   ];
 
   const PER_SET_DEFAULTS = {
     repsArray: 0, weightsArray: 0, rpeArray: null, rirArray: null, dropsetArray: false, restPauseArray: false,
     unilateralArray: false, sideRepsArray: null, skippedArray: false, completedArray: false, setTypeArray: 'standard',
+    setCompare: null, plannedWeightsArray: null,
   };
 
   /**

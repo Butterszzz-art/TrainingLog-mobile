@@ -479,6 +479,11 @@
         sets: sets.length,
         repsArray: sets.map(repsFor),
         weightsArray: sets.map(weightFor),
+        // What the plan asked for, kept when the lifter changes the weight:
+        // a set lighter than last time on purpose gets no "below last" chip
+        // (set-compare-core.js).
+        plannedWeightsArray: sets.map(weightFor),
+        ...(advice && advice.strategy === 'deload' ? { plannedLighter: true } : {}),
         // The coach's range rides along so the progression engine judges
         // this lift against it (not a guessed one) next time.
         ...(repRange ? { repRange } : {}),
@@ -532,7 +537,8 @@
   function mergePlannedIntoWorkout(workout, plannedLog, metadata, name) {
     const grouping = global.sessionGrouping;
     const PER = (grouping && grouping.PER_SET_ARRAYS) || ['repsArray', 'weightsArray', 'rpeArray', 'rirArray', 'dropsetArray',
-      'restPauseArray', 'unilateralArray', 'sideRepsArray', 'skippedArray', 'completedArray', 'setTypeArray', 'advancedArray'];
+      'restPauseArray', 'unilateralArray', 'sideRepsArray', 'skippedArray', 'completedArray', 'setTypeArray', 'advancedArray',
+      'setCompare', 'plannedWeightsArray'];
     const keyOf = e => {
       const n = String((e && e.exercise) || '').trim().toLowerCase();
       return grouping && typeof grouping.exerciseIdFor === 'function' ? grouping.exerciseIdFor(n) || n : n;

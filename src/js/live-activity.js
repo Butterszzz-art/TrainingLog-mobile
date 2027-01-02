@@ -19,6 +19,7 @@
 
   const WORKOUT_TIMER_KEY = 'tl_workout_timer_v1';
   const REST_TIMER_KEY = 'tl_rest_timer_v1';
+  const REST_NEXT_KEY = 'tl_rest_next_v1'; // set-complete.js setRestNext
   const POLL_MS = 2000;
   const PLUGIN = 'WorkoutActivity';
 
@@ -52,7 +53,7 @@
    * Never includes the current time, so the result only changes when the
    * workout does (callers compare it to skip redundant native calls).
    */
-  function buildActivityState({ timer, rest, workout }) {
+  function buildActivityState({ timer, rest, workout, next }) {
     if (!timer || typeof timer.startTimeMs !== 'number') return null;
 
     const log = Array.isArray(workout && workout.log) ? workout.log.filter(Boolean) : [];
@@ -77,6 +78,10 @@
       } else {
         state.restEndsAt = rest.endTimeMs;
       }
+      // What's next ("Set 3 · 80 kg × 8–10"), as on the rest banner
+      // (set-complete.js setRestNext). Optional: older native builds ignore it.
+      const label = next && typeof next.label === 'string' ? next.label.trim() : '';
+      if (label) state.next = label.slice(0, 80);
     }
     return state;
   }
@@ -108,7 +113,8 @@
     return buildActivityState({
       timer,
       rest: _readJSON(storage, REST_TIMER_KEY),
-      workout: _currentWorkout(storage, timer)
+      workout: _currentWorkout(storage, timer),
+      next: _readJSON(storage, REST_NEXT_KEY)
     });
   }
 
