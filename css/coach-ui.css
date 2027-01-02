@@ -107,7 +107,7 @@
 #clientsTab .coach-client-kpi .mx-stat-v { font-size: 22px; }
 #clientsTab .coach-client-line { display: flex; flex-direction: column; gap: 6px; }
 #clientsTab .coach-client-line-val { font-size: 14px; color: var(--text-secondary); }
-#clientsTab .coach-client-actions { margin-top: 2px; }
+#clientsTab .coach-client-actions { margin-top: 2px; gap: 8px; }
 #clientsTab .coach-client-actions .mx-outline .ui-icon { width: 14px; height: 14px; }
 
 /* bulk-select checkbox (injected by coaching-enhanced.js) */

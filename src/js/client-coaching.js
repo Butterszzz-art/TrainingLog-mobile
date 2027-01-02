@@ -1754,6 +1754,11 @@
   // the notifications sheet (src/js/notifications.js).
   async function acceptCoachInvite(coachUsername) {
     await api$('POST', '/api/coach/clients/accept', { coachUsername });
+    await refreshAfterLink();
+  }
+
+  // Just linked, by accepting an invite or a connect link (coach-connect.js).
+  async function refreshAfterLink() {
     root.localStorage.setItem(linkKey(), 'true');
     await renderYourCoachSection();
     pushShare({ force: true });
@@ -1949,6 +1954,7 @@
   root.openYourCoach = openYourCoach;
   root.markYourCoachSeen = markSeenSoon;
   root.acceptCoachInvite = acceptCoachInvite;
+  root.refreshYourCoachAfterLink = refreshAfterLink;
   root.pushCoachShare = pushShare;
   root.coachCheckInQuestions = coachCheckInQuestions;
   root.coachWorkoutSharing = coachWorkoutSharing;

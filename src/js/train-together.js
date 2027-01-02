@@ -99,7 +99,7 @@
     try {
       const data = await CC.redeemCode(code);
       document.dispatchEvent(new CustomEvent('tl:habit-changed'));
-      return { ok: true, message: `You’re linked to @${data.coachUsername}. Pro is on.` };
+      return { ok: true, message: CC.linkedText ? CC.linkedText(data) : `You’re linked to @${data.coachUsername}. Pro is on.` };
     } catch (err) {
       return { ok: false, message: CC.redeemErrorText(err) };
     }

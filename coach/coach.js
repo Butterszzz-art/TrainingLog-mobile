@@ -356,7 +356,9 @@ async function refreshDashboard() {
     const [roster, forms] = await Promise.all([refreshRoster(), refreshFormChecks()]);
     if (roster) { renderSeatMeter(); renderClientList(); }
     if (roster || forms) renderWorkspace();
-    if (openFile && openId === _selectedClientId && fileActivity(_clients.find(c => c.id === openId)) !== openFile) {
+    const nowOpen = _clients.find(c => c.id === _selectedClientId);
+    const sameFile = openId === _selectedClientId || (nowOpen && nowOpen.connectedFrom === openId);
+    if (openFile && sameFile && fileActivity(nowOpen) !== openFile) {
       document.getElementById('clientFileUpdate').hidden = false;
     }
     await refreshOpenThread();
@@ -373,6 +375,7 @@ async function refreshRoster() {
     if (!res.ok || !data.success || !Array.isArray(data.clients) || writes !== _localWrites) return false;
     const before = JSON.stringify(_clients);
     _clients = mergeClients(_clients, data.clients);
+    followConnected();
     _clientProSeats = data.clientProSeats || null;
     const recovered = _clientsLoadError;
     _clientsLoadError = false;
@@ -380,10 +383,19 @@ async function refreshRoster() {
   } catch { return false; }
 }
 
+// A client who just connected has a new id: what is open on them stays open.
+function followConnected() {
+  const next = id => (id && !_clients.some(c => c.id === id) && _clients.find(c => c.connectedFrom === id)?.id) || id;
+  _selectedClientId = next(_selectedClientId);
+  _msgClientId = next(_msgClientId);
+  _bulkSelected = new Set([..._bulkSelected].map(next));
+}
+
 function mergeClients(current, next) {
   const byId = new Map(current.map(c => [c.id, c]));
   return next.map(n => {
-    const c = byId.get(n.id);
+    // connectedFrom: the id they had before they connected their account.
+    const c = byId.get(n.id) || byId.get(n.connectedFrom);
     if (!c) return n;
     Object.keys(c).forEach(k => { if (!(k in n)) delete c[k]; });
     return Object.assign(c, n);
@@ -392,7 +404,7 @@ function mergeClients(current, next) {
 
 // What makes an open client file out of date.
 function fileActivity(c) {
-  return c ? JSON.stringify([c.lastCheckIn, c.latestCheckInData, c.photoDates, c.awaitingReplyDates, c.awaitingWorkoutReplies, c.unreadMessages, c.currentBodyweight, c.workoutsLoggedThisWeek]) : '';
+  return c ? JSON.stringify([c.status, c.lastCheckIn, c.latestCheckInData, c.photoDates, c.awaitingReplyDates, c.awaitingWorkoutReplies, c.unreadMessages, c.currentBodyweight, c.workoutsLoggedThisWeek]) : '';
 }
 
 function reloadClientFile() {
@@ -450,8 +462,7 @@ window.addEventListener('focus', refreshOnReturn);
 function renderClientList() {
   const listEl = document.getElementById('clientList');
   let filtered = _clients.slice();
-  if (_activeFilter === 'pending') filtered = filtered.filter(c => c.status === 'pending');
-  else if (_activeFilter !== 'all') filtered = filtered.filter(c => c.status !== 'pending' && c.alertStatus === _activeFilter);
+  if (_activeFilter !== 'all') filtered = filtered.filter(c => rosterStatus(c) === _activeFilter);
   if (_searchQuery) {
     const q = _searchQuery.toLowerCase();
     filtered = filtered.filter(c => (c.clientName || '').toLowerCase().includes(q) || (c.email || '').toLowerCase().includes(q));
@@ -461,7 +472,7 @@ function renderClientList() {
     listEl.innerHTML = '<div class="client-list-loading">'
       + (_clientsLoadError ? 'Couldn\'t load your clients — check your connection and try again.'
         : _clients.length ? 'No clients match.'
-        : 'No clients yet. Use + Invite, or convert a prospect.')
+        : 'No clients yet. Use + Add client, or convert a prospect.')
       + '</div>';
     updateFilterCounts();
     return;
@@ -475,19 +486,20 @@ function renderClientList() {
     const daysSince = daysSinceIso(c.lastCheckIn);
     const meta = pending
       ? 'Invite pending'
+      : isManaged(c) ? 'Not connected yet'
       : escapeHtml(c.trainingMode || '—') + ' · ' + (daysSince === null ? 'No check-in' : daysSince + 'd ago');
     const id = escapeHtml(c.id);
 
     return '<div role="button" tabindex="0" class="client-row' + (isActive ? ' active' : '') + (pending ? ' is-pending' : '') + '" data-id="' + id + '" onclick="selectClient(\'' + id + '\')">'
       + (pending ? '<span class="client-checkbox"></span>' : '<input type="checkbox" class="client-checkbox" ' + (isChecked ? 'checked' : '') + ' onclick="event.stopPropagation(); toggleBulk(\'' + id + '\')" aria-label="Select ' + escapeHtml(c.clientName) + '">')
-      + '<div class="client-avatar" data-avatar-user="' + escapeHtml(c.clientName || '') + '">' + initials + '</div>'
+      + '<div class="client-avatar"' + avatarAttr(c) + '>' + initials + '</div>'
       + '<div class="client-info"><div class="client-name">' + escapeHtml(c.clientName || 'Unknown')
       // Client Pro (PAY2-9/10): "Pro (from coach)" for a seat, "Client" otherwise.
       + clientProBadgeHtml(c)
       + '</div>'
       + (c.clientPro === 'paused_inactive' ? '<div class="client-pro-paused">Pro paused, no activity in 30 days</div>' : '')
       + '<div class="client-meta">' + meta + '</div></div>'
-      + '<div class="client-alert ' + (pending ? 'pending' : escapeHtml(c.alertStatus || 'ok')) + '"></div></div>';
+      + '<div class="client-alert ' + escapeHtml(rosterStatus(c)) + '"></div></div>';
   }).join('');
   updateFilterCounts();
 }
@@ -557,21 +569,25 @@ function daysSinceIso(value) {
   return Math.max(0, Math.round((today.getTime() - t) / 86400000));
 }
 
+// pending (invited), managed (no account yet), or how an active client is doing.
+function rosterStatus(c) {
+  return c.status === 'pending' || isManaged(c) ? c.status : c.alertStatus || 'ok';
+}
+
+// Everyone the coach can work on: linked clients and those without an account.
 function activeClients() {
   return _clients.filter(c => c.status !== 'pending');
 }
 
 function updateFilterCounts() {
-  const counts = { all: _clients.length, action: 0, watch: 0, ok: 0, pending: 0 };
-  _clients.forEach(c => {
-    if (c.status === 'pending') counts.pending++;
-    else if (counts[c.alertStatus] !== undefined) counts[c.alertStatus]++;
-  });
+  const counts = { all: _clients.length, action: 0, watch: 0, ok: 0, managed: 0, pending: 0 };
+  _clients.forEach(c => { if (counts[rosterStatus(c)] !== undefined) counts[rosterStatus(c)]++; });
   // Scoped to #statusFilters — .filter-tab is a shared class.
   document.querySelectorAll('#statusFilters .filter-tab').forEach(tab => {
     const f = tab.dataset.filter;
-    const labels = { all: 'All', action: 'Needs Action', watch: 'Watch', ok: 'Stable', pending: 'Pending' };
+    const labels = { all: 'All', action: 'Needs Action', watch: 'Watch', ok: 'Stable', managed: 'Not connected', pending: 'Pending' };
     tab.textContent = labels[f] + ' (' + (counts[f] || 0) + ')';
+    if (f === 'managed') tab.hidden = !counts.managed && _activeFilter !== f;
   });
 }
 
@@ -609,11 +625,13 @@ function renderWorkspace() {
 
   const linked = activeClients();
   const counts = { all: linked.length, action: 0, watch: 0, ok: 0 };
-  linked.forEach(c => { if (counts[c.alertStatus] !== undefined) counts[c.alertStatus]++; });
+  linked.forEach(c => { if (counts[rosterStatus(c)] !== undefined) counts[rosterStatus(c)]++; });
   const pendingCount = _clients.length - linked.length;
+  const managedCount = linked.filter(isManaged).length;
 
   const rosterSummaryText =
     linked.length + ' client' + (linked.length === 1 ? '' : 's') +
+    (managedCount ? ' · ' + managedCount + ' not connected yet' : '') +
     (pendingCount ? ' · ' + pendingCount + ' pending' : '') +
     (counts.action ? ' · ' + counts.action + ' need attention' : '');
   const greetEl = document.getElementById('wsGreeting');
@@ -671,7 +689,7 @@ function renderWorkspace() {
   const doneText = _clientsLoadError ? ['Couldn\'t load your clients', 'Check your connection and try again.']
     : linked.length && !_formChecks ? ['Nothing else waiting', _formChecksError ? 'Form checks couldn\'t be loaded. Trying again shortly.' : 'Checking form checks…']
     : linked.length ? ['Everyone\'s on track', 'No alerts, unread messages, check-ins or form checks waiting.']
-    : ['No clients yet', 'Use + Invite, or convert a lead.'];
+    : ['No clients yet', 'Use + Add client, or convert a prospect.'];
   document.getElementById('wsPriorityCard').innerHTML =
     '<section class="ca-zone"><div class="ca-zone-head"><span class="ca-kicker">' + (flagged.length ? 'Do this now' : 'Done for today') + '</span>'
     + (flagged.length ? '<span class="ca-zone-note">' + flagged.length + ' client' + (flagged.length === 1 ? '' : 's') + ' · most urgent first</span>' : '')
@@ -708,7 +726,7 @@ function renderWorkspace() {
       '<span class="ws-roster-cell ws-roster-cell--right tabular-nums">' + (rate != null ? (rate > 0 ? '+' : '') + Number(rate).toFixed(2) + '%' : '—') + '</span>' +
       '<span class="ws-roster-cell ws-roster-cell--right ws-roster-comp tabular-nums">' + (c.compliancePercent != null ? '<b>' + c.compliancePercent + '%</b>' + meter(c.compliancePercent, complianceTone(c.compliancePercent)) : '—') + '</span>' +
       '<span class="ws-roster-cell ws-roster-cell--right tabular-nums">' + (days === null ? '—' : days + 'd') + '</span>' +
-      '<span class="ws-roster-alert ' + escapeHtml(c.alertStatus || 'ok') + '">' + escapeHtml(next ? next.label : 'On track') + '</span>' +
+      '<span class="ws-roster-alert ' + escapeHtml(isManaged(c) ? 'watch' : c.alertStatus || 'ok') + '">' + escapeHtml(next ? next.label : isManaged(c) ? 'Not connected' : 'On track') + '</span>' +
       '</div>';
   }).join('') || '<p class="ws-empty-note">No clients yet.</p>');
 
@@ -798,9 +816,10 @@ function checkInEvery(c) {
 }
 
 // Clients with no check-in at all, or none within their frequency — most
-// overdue first.
+// overdue first. Without an account they can't check in yet.
 function getStaleCheckinClients() {
   return activeClients()
+    .filter(c => !isManaged(c))
     .map(c => ({
       client: c,
       days: c.lastCheckIn ? (Date.now() - new Date(c.lastCheckIn).getTime()) / 86400000 : Infinity
@@ -1020,8 +1039,8 @@ function stat(label, value) {
 
 // ── Visual helpers (same building blocks as the phone app) ─────
 const ic = name => (window.coachIcon ? window.coachIcon(name) : '');
-const STATUS_TONE = { action: 'red', watch: 'brass', ok: 'green', pending: 'brass' };
-const STATUS_LABEL = { action: 'Needs action', watch: 'Watch', ok: 'On track', pending: 'Pending' };
+const STATUS_TONE = { action: 'red', watch: 'brass', ok: 'green', pending: 'brass', managed: 'brass' };
+const STATUS_LABEL = { action: 'Needs action', watch: 'Watch', ok: 'On track', pending: 'Pending', managed: 'Not connected' };
 
 function initialsOf(name) {
   return escapeHtml((name || '?').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase());
@@ -1097,19 +1116,21 @@ function renderDetailHeader(c) {
   const sharingOff = c.sharing ? Object.entries({ checkIns: 'check-ins', bodyweight: 'bodyweight', workouts: 'workouts' })
     .filter(([k]) => c.sharing[k] === false).map(([, label]) => label) : [];
 
+  const managed = isManaged(c);
   const kicker = pending ? 'Invite pending'
+    : managed ? 'Not connected yet'
     : escapeHtml(c.trainingMode || 'Client') + ' · ' + (days === null ? 'No check-in yet' : days === 0 ? 'Checked in today' : 'Checked in ' + days + 'd ago');
   const sub = pending
     ? 'Invite sent — waiting for them to accept in the app (Settings → Your Coach)'
-    : [c.currentProgram ? 'On ' + escapeHtml(c.currentProgram) : '', c.email ? escapeHtml(c.email) : '',
+    : [c.setupName && c.setupName !== c.clientName ? 'You set them up as ' + escapeHtml(c.setupName) : '', c.currentProgram ? 'On ' + escapeHtml(c.currentProgram) : '', c.email ? escapeHtml(c.email) : '',
       sharingOff.length ? 'Not sharing: ' + escapeHtml(sharingOff.join(', ')) : ''].filter(Boolean).join(' · ');
 
   document.getElementById('detailHeader').innerHTML =
-    '<div class="detail-avatar" data-avatar-user="' + escapeHtml(c.clientName || '') + '">' + initials + '</div>'
+    '<div class="detail-avatar"' + avatarAttr(c) + '>' + initials + '</div>'
     + '<div class="detail-info"><div class="ca-kicker">' + kicker + '</div>'
     + '<div class="detail-name">' + escapeHtml(c.clientName || 'Unknown') + '</div>'
     + (sub ? '<div class="detail-meta">' + sub + '</div>' : '') + '</div>'
-    + statusChip(pending ? 'pending' : c.alertStatus)
+    + statusChip(rosterStatus(c))
     + '<button class="capsule-chip capsule-chip--warn" onclick="removeClient()">' + (pending ? 'Cancel invite' : 'Remove client') + '</button>';
 }
 
@@ -1119,6 +1140,8 @@ async function removeClient() {
   const pending = client.status === 'pending';
   const ok = confirm(pending
     ? 'Cancel the invite to ' + client.clientName + '?'
+    : isManaged(client)
+    ? 'Delete ' + client.clientName + '? Everything you set up for them is deleted and their link stops working. This can\'t be undone.'
     : 'Remove ' + client.clientName + '? The link ends and everything they shared with you is deleted. This can\'t be undone.');
   if (!ok) return;
   try {
@@ -1219,7 +1242,7 @@ function renderOverview(c) {
     : '';
 
   const seatCard = window.ClientProSeats ? window.ClientProSeats.toggleHtml(c, _clientProSeats) : '';
-  el.innerHTML = seatCard + reviewBar
+  el.innerHTML = connectCard(c) + seatCard + reviewBar
     + '<div class="ca-tiles">'
     + bigTile({ label: 'Bodyweight', value: c.currentBodyweight ?? '—', unit: c.currentBodyweight != null ? 'kg' : '', icon: 'scale',
       sub: rate != null ? signed(rate, 2) + '% per week' : 'No rate yet' })
@@ -1246,7 +1269,7 @@ function renderOverview(c) {
         + '<span class="ca-alert-text"><strong>' + escapeHtml(a.label) + '</strong><span>' + escapeHtml(a.reason) + '</span></span></div>').join('')
       : '<div class="ca-alert"><span class="ca-well">' + ic('check') + '</span><span class="ca-alert-text"><strong>'
         + (c.lastSharedAt ? 'On track' : 'Nothing shared yet') + '</strong><span>'
-        + (c.lastSharedAt ? 'No alerts right now.' : 'It appears after the client next opens the app.') + '</span></span></div>')
+        + (c.lastSharedAt ? 'No alerts right now.' : isManaged(c) ? 'Alerts start once they connect and share data.' : 'It appears after the client next opens the app.') + '</span></span></div>')
     + '</div>'
     + '<div class="d-card">' + cardHead('Sessions per week', avgSessions, avgSessions != null ? 'avg' : '')
     + (weeks.length ? weekBars(weeks) + '<p class="ws-empty-note">Last ' + weeks.length + ' weeks' + (c.activeProgramName ? ' · following ' + escapeHtml(c.activeProgramName) : '') + '</p>'
@@ -1292,7 +1315,7 @@ function renderCheckIn(c) {
   const review = photoReview(c);
   const reviewed = c.reviewedCheckInDate || '';
   const checkIns = list.filter(e => !e.photoOnly);
-  el.innerHTML = checkInSettingsCard(c) + addPhotosBar(c) + quickAdjustCheckInCard(c) + (sharesPhotos === false && !list.some(ci => ci.photoCount)
+  el.innerHTML = checkInSettingsCard(c) + addPhotosBar(c) + quickAdjustCheckInCard(c) + (sharesPhotos === false && !isManaged(c) && !list.some(ci => ci.photoCount)
     ? '<p class="ws-empty-note ci-photo-off">' + ic('camera') + ' ' + escapeHtml(c.clientName || 'This client') + ' hasn\'t switched on photo sharing, so check-ins arrive without photos. You can add photos yourself.</p>' : '')
     + '<div class="ov-grid">' + list.map((ci, i) => {
       const prev = list.slice(i + 1).find(p => p.photoCount || p.coachPhotoCount);
@@ -2707,6 +2730,7 @@ async function mountMealPlanner(c) {
   if (_selectedClientId !== c.id || !document.getElementById('mealPlanArea')) return;
   window.MealPlanner.mount(area, {
     clientName: c.clientName,
+    managed: isManaged(c),
     plan: detail?.mealPlan || null,
     targets: mealPlanTargets(c),
     api: {
@@ -2781,6 +2805,7 @@ async function loadWorkoutLog(c) {
   // null: an older server, or it could not be loaded. Then nothing about
   // comments is shown.
   const readComments = async () => {
+    if (isManaged(c)) return null; // nobody to answer yet
     try {
       const res = await coachFetch(workoutCommentsUrl(c.id), { headers: authHeaders() });
       const data = await res.json().catch(() => null);
@@ -2955,8 +2980,9 @@ function renderTraining(c) {
     },
     logNote: card(noWorkouts ? first + ' hasn’t shared their full workouts with you. They can turn it on in Settings → Your Coach → Full workouts.'
       : workouts.code ? workouts.message
+        : isManaged(c) ? 'No workouts yet. They show here once ' + first + ' connects their account and trains with the app.'
         : first + ' hasn’t logged any workouts in the last ' + Math.round(TRAINING_LOG_DAYS / 7) + ' weeks.'),
-    activity: activity.data ? window.ActivityReview.html({ activity: activity.data, end, today, helpers })
+    activity: isManaged(c) ? '' : activity.data ? window.ActivityReview.html({ activity: activity.data, end, today, helpers })
       : card(noActivity ? first + ' hasn’t shared their cardio and steps with you. They can turn it on in Settings → Your Coach → Cardio and steps.' : activity.message),
   }) + others;
 }
@@ -2997,7 +3023,8 @@ async function draftFromPoints(c, view) {
 let _foodLogCache = {}; // clientId -> { nutrition } | { code, message }
 
 async function loadFoodLog(c, { force = false } = {}) {
-  if (!force && _foodLogCache[c.id]) return renderFoodLog(c);
+  if (isManaged(c)) _foodLogCache[c.id] = { code: 'managed', message: firstNameOf(c) + '’s food log shows here once they connect their account and share it.' };
+  if (!force && _foodLogCache[c.id] && (isManaged(c) || _foodLogCache[c.id].code !== 'managed')) return renderFoodLog(c);
   try {
     const res = await coachFetch(SERVER_URL + '/api/coach/nutrition/' + encodeURIComponent(c.id) + '?days=28', { headers: authHeaders() });
     const data = await res.json().catch(() => null);
@@ -3465,36 +3492,8 @@ async function saveNote() {
 // ══════════════════════════════════════════════════════════════
 // COACH-6: Client Invite Flow
 // ══════════════════════════════════════════════════════════════
-// Used to generate a fake local "PC-XXXX-XXXX" code (localStorage only,
-// under coachInvites_{username}) that told the athlete to enter it under
-// a "Settings → Connect to Coach" screen that never existed anywhere in
-// the app — nothing was ever real here. Replaced with the same real
-// invite endpoint convertLead() already uses: the coach enters the
-// client's existing Pocket Coach username, a real invite is sent, and it
-// shows up for the client to accept in their own app's Settings → Your
-// Coach (this is now the desktop-side entry point for what used to also
-// be available, just as fake, from the mobile app's Add Client button).
-
-function showInviteModal() {
-  let overlay = document.getElementById('inviteOverlay');
-  if (!overlay) {
-    overlay = document.createElement('div');
-    overlay.id = 'inviteOverlay';
-    overlay.style.cssText = 'position:fixed;inset:0;z-index:5000;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;padding:24px;';
-    document.body.appendChild(overlay);
-  }
-
-  overlay.innerHTML = '<div style="background:var(--card);border:1px solid var(--border);border-radius:16px;padding:24px;max-width:420px;width:100%;">'
-    + '<h3 style="margin:0 0 16px;color:var(--text);">Invite a Client</h3>'
-    + '<p style="font-size:0.85rem;color:var(--text-sec);margin-bottom:16px;">They must already have a Pocket Coach account. This sends a real invite — they\'ll see it under Settings → Your Coach in their own app.</p>'
-    + '<input type="text" id="inviteClientUsername" placeholder="Their Pocket Coach username" style="width:100%;padding:12px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:0.95rem;margin-bottom:16px;">'
-    + '<div id="inviteModalError" style="color:var(--danger);font-size:0.82rem;margin-bottom:10px;min-height:1.1em;"></div>'
-    + '<button id="inviteModalSendBtn" onclick="sendCoachInvite()" style="width:100%;padding:12px;border-radius:10px;border:none;background:var(--primary);color:#fff;font-weight:700;cursor:pointer;margin-bottom:8px;">Send Invite</button>'
-    + '<button onclick="document.getElementById(\'inviteOverlay\').remove()" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--text-muted);cursor:pointer;">Cancel</button>'
-    + '</div>';
-  document.getElementById('inviteClientUsername')?.focus();
-}
-
+// "+ Add client" opens showInviteModal (coach/managed-clients.js): create
+// someone without an account, or invite an existing username with this.
 async function sendCoachInvite() {
   const input = document.getElementById('inviteClientUsername');
   const errorEl = document.getElementById('inviteModalError');
@@ -3514,7 +3513,7 @@ async function sendCoachInvite() {
     const data = await res.json();
     if (!res.ok || !data.success) {
       if (errorEl) errorEl.textContent = data?.error?.message || 'Could not send invite.';
-      if (btn) { btn.disabled = false; btn.textContent = 'Send Invite'; }
+      if (btn) { btn.disabled = false; btn.textContent = 'Send invite'; }
       return;
     }
     document.getElementById('inviteOverlay')?.remove();
@@ -3522,7 +3521,7 @@ async function sendCoachInvite() {
     loadClients();
   } catch {
     if (errorEl) errorEl.textContent = 'Connection error — try again.';
-    if (btn) { btn.disabled = false; btn.textContent = 'Send Invite'; }
+    if (btn) { btn.disabled = false; btn.textContent = 'Send invite'; }
   }
 }
 
@@ -3767,16 +3766,17 @@ function renderLeadDetail(lead) {
 
   const convertCard = lead.status === 'converted'
     ? '<div class="d-card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;">'
-      + '<div style="font-size:0.85rem;color:var(--text-sec);">This lead has been linked to a Pocket Coach account and now appears in your Clients list.</div></div>'
+      + '<div style="font-size:0.85rem;color:var(--text-sec);">This lead is now in your Clients list.</div></div>'
     : lead.status === 'dismissed'
     ? '<div class="d-card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">'
       + '<div style="font-size:0.85rem;color:var(--text-sec);">Dismissed — hidden from your active queue, but kept here for reference.</div>'
       + '<button class="sidebar-invite-btn sidebar-invite-btn--ghost" onclick="dismissLead(\'' + lead.id + '\', false)">Restore</button></div>'
     : '<div class="d-card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">'
-      + '<div style="font-size:0.85rem;color:var(--text-sec);">Once they\'ve created a Pocket Coach account, link them here as a real client.</div>'
+      + '<div style="font-size:0.85rem;color:var(--text-sec);">Create them as a client now, even without an account. They connect their own account later.</div>'
       + '<div style="display:flex;gap:8px;">'
       + '<button class="sidebar-invite-btn sidebar-invite-btn--ghost" onclick="dismissLead(\'' + lead.id + '\', true)">Dismiss</button>'
-      + '<button class="sidebar-invite-btn" onclick="convertLead(\'' + lead.id + '\')">Convert to Client</button>'
+      + '<button class="sidebar-invite-btn sidebar-invite-btn--ghost" onclick="convertLead(\'' + lead.id + '\')">Invite username</button>'
+      + '<button class="sidebar-invite-btn" onclick="showInviteModal({ leadId: \'' + lead.id + '\' })">Create client</button>'
       + '</div></div>';
 
   document.getElementById('leadDetailBody').innerHTML =
@@ -3907,7 +3907,7 @@ function renderMessageList() {
     const id = escapeHtml(c.id);
     const last = c.lastMessageText ? (c.lastMessageAuthor === 'coach' ? 'You: ' : '') + c.lastMessageText : 'No messages yet';
     return '<div role="button" tabindex="0" class="client-row' + (c.id === _msgClientId ? ' active' : '') + '" onclick="openMessages(\'' + id + '\')">'
-      + '<div class="client-avatar" data-avatar-user="' + escapeHtml(c.clientName || '') + '">' + escapeHtml(initialsOf(c.clientName)) + '</div>'
+      + '<div class="client-avatar"' + avatarAttr(c) + '>' + escapeHtml(initialsOf(c.clientName)) + '</div>'
       + '<div class="client-info"><div class="client-name">' + escapeHtml(c.clientName || 'Unknown') + '</div>'
       + '<div class="msg-preview">' + escapeHtml(last) + '</div></div>'
       + (c.unreadMessages ? '<span class="rail-nav-count msg-unread">' + c.unreadMessages + '</span>' : '') + '</div>';
@@ -3931,7 +3931,7 @@ function renderMessageThread(status, { keepPlace = false } = {}) {
         + '<div class="ci-msg-meta"><b>' + (m.author === 'coach' ? 'You' : escapeHtml(c.clientName || m.authorName || 'Client')) + '</b>'
         + '<span>' + escapeHtml(commentTime(m.createdAt)) + '</span></div>'
         + '<div class="ci-msg-text">' + escapeHtml(m.text) + '</div></div>').join('') + '</div>'
-      : '<p class="ws-empty-note">' + escapeHtml(status && !_msgThread.length ? status : 'No messages yet. ' + (c.clientName || 'Your client') + ' gets a notification when you write, and can reply in the app.') + '</p>')
+      : '<p class="ws-empty-note">' + escapeHtml(status && !_msgThread.length ? status : 'No messages yet. ' + (c.clientName || 'Your client') + (isManaged(c) ? ' reads what you write here once they connect their account.' : ' gets a notification when you write, and can reply in the app.')) + '</p>')
     + '<form class="ci-compose" id="msgCompose">'
     + '<textarea class="d-input ci-compose-input" rows="2" maxlength="4000" placeholder="Write to ' + escapeHtml((c.clientName || 'your client').split(' ')[0]) + '… (Ctrl+Enter to send)" aria-label="Message"></textarea>'
     + '<div class="ci-compose-row"><span class="ci-compose-status' + (status && _msgThread.length ? ' is-error' : '') + '">' + escapeHtml(_msgThread.length ? status || '' : '') + '</span>'
@@ -3984,7 +3984,7 @@ async function openMessages(clientId) {
 function alertCounts() {
   const linked = activeClients();
   const counts = { all: linked.length, action: 0, watch: 0, ok: 0 };
-  linked.forEach(c => { if (counts[c.alertStatus] !== undefined) counts[c.alertStatus]++; });
+  linked.forEach(c => { if (counts[rosterStatus(c)] !== undefined) counts[rosterStatus(c)]++; });
   return counts;
 }
 
@@ -4200,14 +4200,14 @@ function paintRequestCheckIn(c) {
   const btn = document.getElementById('requestCheckInBtn');
   if (!btn) return;
   const open = checkInRequestOpen(c);
-  btn.disabled = c.status === 'pending' || open;
+  btn.disabled = c.status === 'pending' || isManaged(c) || open;
   btn.textContent = open ? 'Check-in requested ' + shortDate(c.checkInRequestedAt.slice(0, 10)) : 'Request check-in';
-  btn.title = c.status === 'pending' ? 'Available once they accept your invite' : open ? 'They have been asked. This clears when they check in.' : 'Sends a notification asking for a check-in';
+  btn.title = c.status === 'pending' ? 'Available once they accept your invite' : isManaged(c) ? 'Available once they connect their account' : open ? 'They have been asked. This clears when they check in.' : 'Sends a notification asking for a check-in';
 }
 
 async function requestCheckIn(clientId) {
   const c = _clients.find(x => x.id === clientId);
-  if (!c || c.status === 'pending') return;
+  if (!c || c.status === 'pending' || isManaged(c)) return;
   try {
     const res = await coachFetch(SERVER_URL + '/api/coach/clients/' + encodeURIComponent(clientId) + '/checkin-request', { method: 'POST', headers: authHeaders() });
     const data = await res.json().catch(() => null);

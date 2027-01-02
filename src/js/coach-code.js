@@ -80,10 +80,18 @@
   // code: already cleaned (cleanCode). Resolves with { coachUsername }.
   async function redeemCode(code) {
     const data = await api('POST', '/api/client/coach-code', { code });
-    root.currentCoachPro = { status: 'active', coachUsername: data.coachUsername };
+    // connected: it was a personal connect code (coach-connect.js). Pro then
+    // depends on the coach's seats; loadUserPlan knows.
+    if (!data.connected) root.currentCoachPro = { status: 'active', coachUsername: data.coachUsername };
     if (typeof root.loadUserPlan === 'function') await root.loadUserPlan();
-    if (typeof root.renderYourCoachSection === 'function') root.renderYourCoachSection();
+    if (data.connected && typeof root.refreshYourCoachAfterLink === 'function') await root.refreshYourCoachAfterLink();
+    else if (typeof root.renderYourCoachSection === 'function') root.renderYourCoachSection();
     return data;
+  }
+
+  function linkedText(data) {
+    return data.connected ? `You're connected with @${data.coachUsername}. Everything they set up is in Settings › Your Coach.`
+      : `You're linked to @${data.coachUsername}. Pro is on.`;
   }
 
   function redeemErrorText(err) {
@@ -102,7 +110,7 @@
     try {
       const data = await redeemCode(code);
       input.value = '';
-      toast(`You're linked to @${data.coachUsername}. Pro is on.`, 'success');
+      toast(linkedText(data), 'success');
       refreshAccount();
     } catch (err) {
       toast(redeemErrorText(err), 'error');
@@ -189,7 +197,7 @@
   }
 
   root.renderCoachCodePanel = renderCoachCodePanel;
-  root.CoachCode = { cleanCode, displayCode, redeemCode, redeemErrorText, isIosApp };
+  root.CoachCode = { cleanCode, displayCode, redeemCode, redeemErrorText, linkedText, isIosApp };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = { cleanCode, displayCode, statusText };
   }
