@@ -250,7 +250,7 @@
         state.busy = true; state.message = ''; render();
         try {
           const res = await api.send({ days: state.plan, times: { ...state.times } }, state.note.trim());
-          const msg = deliveryMessage(o.clientName, res);
+          const msg = deliveryMessage(o.clientName, res, { managed: o.managed });
           if (!msg.saved) throw new Error(msg.text);
           o.plan = { days: clone(state.plan), times: { ...state.times }, note: state.note.trim(), sentAt: new Date().toISOString() };
           state.message = msg.text;
@@ -270,13 +270,14 @@
   // What the coach is told after Send, from the PATCH response: whether the
   // server kept the plan (an out-of-date server drops it without an error)
   // and whether the client was notified.
-  function deliveryMessage(name, res) {
+  function deliveryMessage(name, res, { managed = false } = {}) {
     const who = name || 'Your client';
     if (res && typeof res === 'object' && !res.mealPlan) {
       return { saved: false, text: "The server didn't save the meal plan (it may still be updating). Try again in a few minutes." };
     }
     const app = ' Their food log fills with these meals the next time they open the app (on iPhone, from the latest app update).';
     const d = res && res.delivery;
+    if (d === 'not_linked' && managed) return { saved: true, text: `Saved. ${who} gets the meals once they connect their account.` };
     if (d === 'not_linked') return { saved: true, text: `Saved, but ${who} hasn't accepted your coaching invite yet, so they weren't notified. They'll get the meals once they accept.` };
     if (d === 'muted') return { saved: true, text: `Saved. ${who} has coaching notifications turned off, so no notification went out.` + app };
     if (d === 'notified') return { saved: true, text: `Sent. ${who} got a notification.` + app };

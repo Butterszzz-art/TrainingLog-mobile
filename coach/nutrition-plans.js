@@ -465,7 +465,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (c) c.nutritionPlan = { planId: _np.id, name: saved.name, startDate: saved.startDate, weekCount: saved.weeks.length };
         const who = c ? c.clientName || 'the client' : 'the client';
         _np.message = res.delivery === 'notified' ? 'Sent. ' + who + ' got a notification.'
-          : res.delivery === 'not_linked' ? 'Saved on ' + who + '. Their invite is still pending; they get it when they accept.'
+          : res.delivery === 'not_linked' ? 'Saved on ' + who + '. ' + notReachedText(c)
             : 'Sent to ' + who + '.';
         renderNutritionPlansPage();
         renderNutritionPlanEditor();

@@ -136,12 +136,14 @@ document.addEventListener('DOMContentLoaded', () => {
         renderWorkspace();
         say(done === members.length ? '"' + prog.name + '" sent to ' + done + ' client' + (done === 1 ? '' : 's') + '.' : 'Sent to ' + of(done) + '. Try the others from their own page.', done !== members.length);
       } else if (act === 'checkin') {
-        const todo = members.filter(c => !checkInRequestOpen(c));
+        const askable = members.filter(c => !isManaged(c));
+        const todo = askable.filter(c => !checkInRequestOpen(c));
         const done = await groupEach(todo, c => coachJson('/api/coach/clients/' + encodeURIComponent(c.id) + '/checkin-request', { method: 'POST' }).then(d => {
           c.checkInRequestedAt = d.checkInRequestedAt || new Date().toISOString();
         }));
-        const skipped = members.length - todo.length;
-        say('Asked ' + done + ' client' + (done === 1 ? '' : 's') + (skipped ? '; ' + skipped + ' already had an open request' : '') + (done < todo.length ? '; ' + (todo.length - done) + ' failed' : '') + '.', done < todo.length);
+        const skipped = askable.length - todo.length;
+        const offline = members.length - askable.length;
+        say('Asked ' + done + ' client' + (done === 1 ? '' : 's') + (skipped ? '; ' + skipped + ' already had an open request' : '') + (offline ? '; ' + offline + ' not connected yet' : '') + (done < todo.length ? '; ' + (todo.length - done) + ' failed' : '') + '.', done < todo.length);
       }
     } catch (err) {
       say(teamError(err), true);

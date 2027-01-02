@@ -166,7 +166,7 @@
             <div class="pod ws-side-card ws-picker">
               <div class="pod-row">
                 <span class="pod-kicker">Find a client</span>
-                <button class="sidebar-invite-btn" id="sidebarInviteBtn" onclick="showInviteModal()">+ Invite</button>
+                <button class="sidebar-invite-btn" id="sidebarInviteBtn" onclick="showInviteModal()">+ Add client</button>
               </div>
               <div class="sidebar-search">
                 <span class="ui-icon" data-icon="search"></span>
@@ -177,6 +177,7 @@
                 <button class="filter-tab" data-filter="action">Needs Action</button>
                 <button class="filter-tab" data-filter="watch">Watch</button>
                 <button class="filter-tab" data-filter="ok">Stable</button>
+                <button class="filter-tab" data-filter="managed" hidden>Not connected</button>
                 <button class="filter-tab" data-filter="pending">Pending</button>
               </div>
               <div class="cp-seat-meter" id="clientProSeatMeter" hidden></div>
@@ -568,6 +569,7 @@
   <script src="activity-review.js"></script>
   <script src="review-points.js"></script>
   <script src="review-report.js"></script>
+  <script src="managed-clients.js"></script>
   <script src="coach.js"></script>
   <script src="walkthrough.js"></script>
   <script src="../src/js/coach-guide-core.js"></script>

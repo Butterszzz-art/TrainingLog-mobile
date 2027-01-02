@@ -1174,6 +1174,8 @@ function _runPostLoginSequence(renderFn) {
     console.error('[Login] post-login render error:', err);
   }
   if (typeof window.renderYourCoachSection === 'function') window.renderYourCoachSection();
+  // They came from their coach's connect link (src/js/coach-connect.js).
+  if (typeof window.offerCoachConnect === 'function') window.offerCoachConnect();
   // Back mid-workout in performance mode — re-enter it now that login has
   // navigated to Home (src/js/performance-mode.js)
   if (typeof window.restorePerformanceModeIfNeeded === 'function') window.restorePerformanceModeIfNeeded();
@@ -9291,6 +9293,9 @@ function normalizeCoachClientRecord(client = {}) {
     email: client.email || '',
     status,
     isPending: status === 'pending',
+    isManaged: status === 'managed', // no account yet: name is free text, not a username
+    connectCode: client.connectCode || '',
+    connectUrl: client.connectUrl || '',
     trainingMode,
     archetype: client.archetype || COACH_MODE_LABELS[String(trainingMode).toLowerCase()] || trainingMode || 'Mode not set',
     currentPhase: client.currentPhase || program || 'No program yet',
@@ -9639,14 +9644,16 @@ function renderCoachClientCard(client) {
   return `
     <article class="coach-client-card pod mx-pod" data-client-id="${escapeCoachText(c.id)}">
       <header class="coach-client-card-header">
-        <div class="coach-client-avatar" aria-hidden="true" data-avatar-user="${escapeCoachText(c.name)}">${escapeCoachText(initials)}</div>
+        <div class="coach-client-avatar" aria-hidden="true"${c.isManaged ? '' : ` data-avatar-user="${escapeCoachText(c.name)}"`}>${escapeCoachText(initials)}</div>
         <div class="coach-client-id">
           <h3 class="coach-client-name">${escapeCoachText(c.name)}</h3>
           <p class="coach-client-meta">${escapeCoachText(c.archetype)} · ${escapeCoachText(c.currentPhase)}</p>
           ${coachClientProBadge(c.clientPro)}
         </div>
-        <span class="coach-alert-pill mx-chip mx-chip--sm ${chipCls} ${alertMeta.className}">${alertMeta.label}</span>
+        ${c.isManaged ? '<span class="coach-alert-pill mx-chip mx-chip--sm mx-chip--brass">Not connected</span>'
+          : `<span class="coach-alert-pill mx-chip mx-chip--sm ${chipCls} ${alertMeta.className}">${alertMeta.label}</span>`}
       </header>
+      ${c.isManaged ? `<p class="mx-sub">No account linked yet. Code ${escapeCoachText(c.connectCode)}</p>` : ''}
       <ul class="coach-client-kpis mx-tiles mx-tiles--2">
         <li class="coach-client-kpi mx-stat">
           <p class="coach-client-kpi-label mx-stat-l">Last check-in</p>
@@ -9672,6 +9679,7 @@ function renderCoachClientCard(client) {
       </div>
       ${gaps.length ? `<p class="mx-sub coach-share-gap">Not sharing: ${escapeCoachText(gaps.join(', '))}</p>` : ''}
       <div class="coach-client-actions">
+        ${c.isManaged ? `<button type="button" class="mx-outline mx-outline--block" data-coach-share-connect="${escapeCoachText(c.id)}">Send connect link</button>` : ''}
         <button type="button" class="mx-outline mx-outline--block" data-coach-open-detail="${escapeCoachText(c.id)}">Open client <span class="ui-icon">${ICONS.chevronRight}</span></button>
       </div>
     </article>
@@ -9752,7 +9760,8 @@ function renderCoachClientDetail(client, detail) {
           </div>
         </div>
         ${gaps.length ? `<p class="mx-sub coach-share-gap">${escapeCoachText(c.name)} has switched off sharing: ${escapeCoachText(gaps.join(', '))}.</p>` : ''}
-        ${!c.lastSharedAt ? `<p class="mx-sub">Nothing shared yet. Data appears after ${escapeCoachText(c.name)} next opens the app.</p>` : ''}
+        ${c.isManaged ? `<p class="mx-sub">No account linked yet. Code ${escapeCoachText(c.connectCode)}. What you set up now moves to their account when they open the connect link.</p>
+          <button type="button" class="mx-outline mx-outline--block" data-coach-share-connect="${escapeCoachText(c.id)}">Send connect link</button>` : !c.lastSharedAt ? `<p class="mx-sub">Nothing shared yet. Data appears after ${escapeCoachText(c.name)} next opens the app.</p>` : ''}
       </section>
 
       <section class="coach-client-detail-grid">
@@ -9834,7 +9843,7 @@ function renderCoachClientDetail(client, detail) {
           </article>` : ''}
         <article class="coach-client-detail-card pod mx-pod">
           <button type="button" class="mx-outline mx-outline--block mx-outline--danger" data-coach-remove="${escapeCoachText(c.id)}" data-client-name="${escapeCoachText(c.name)}">Remove client</button>
-          <p class="mx-sub">Removes the link and deletes everything ${escapeCoachText(c.name)} shared with you. Notes you sent stay in their app.</p>
+          <p class="mx-sub">${c.isManaged ? `Deletes everything you set up for ${escapeCoachText(c.name)}. Their connect link stops working.` : `Removes the link and deletes everything ${escapeCoachText(c.name)} shared with you. Notes you sent stay in their app.`}</p>
         </article>
       </section>
     </section>
@@ -9843,7 +9852,7 @@ function renderCoachClientDetail(client, detail) {
 
 function renderCoachClientRoster(clients = []) {
   if (!Array.isArray(clients) || !clients.length) {
-    return '<div class="mx-empty coach-empty"><span class="ui-icon">' + ICONS.users + '</span><strong>No clients yet</strong><span>Tap Add Client and enter their Pocket Coach username.</span></div>';
+    return '<div class="mx-empty coach-empty"><span class="ui-icon">' + ICONS.users + '</span><strong>No clients yet</strong><span>Tap Add Client. They don’t need an account yet.</span></div>';
   }
   const active = clients.filter(c => !c.isPending);
   const pending = clients.filter(c => c.isPending);
@@ -10125,16 +10134,42 @@ window.renderCoachClientCard = renderCoachClientCard;
 window.renderCoachClientDetail = renderCoachClientDetail;
 
 /* ── Add Client ─────────────────────────────────────────────── */
-// Sends a real invite (POST /api/coach/clients/invite). The athlete sees it
-// in Settings → Your Coach and accepts or declines there.
+// Two ways in: invite an existing username (POST /api/coach/clients/invite;
+// they accept in Settings → Your Coach), or create someone without an account
+// (POST /api/coach/managed-clients) and send them the connect link.
+async function shareConnectLink(client) {
+  const c = normalizeCoachClientRecord(client);
+  if (!c.connectUrl) return;
+  const text = `Hi ${c.name.split(' ')[0]}, your coaching is ready in Pocket Coach. Open this link, make your account and tap Connect:`;
+  if (navigator.share) {
+    try { await navigator.share({ text, url: c.connectUrl }); return; }
+    catch (err) { if (err?.name === 'AbortError') return; }
+  }
+  try {
+    await navigator.clipboard.writeText(`${text} ${c.connectUrl}`);
+    window.showToast(`Message with the link copied. Send it to ${c.name}.`);
+  } catch {
+    window.showToast(`Their link: ${c.connectUrl}`);
+  }
+}
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest?.('[data-coach-share-connect]');
+  if (!btn) return;
+  const client = (coachDashboardState.clients || []).find(c => c.id === btn.dataset.coachShareConnect);
+  if (client) shareConnectLink(client);
+});
+
 window.openAddClientModal = function() {
   document.querySelector('.coach-invite-sheet')?.remove();
   const overlay = document.createElement('div');
   overlay.className = 'gdpr-modal-overlay coach-invite-sheet';
   overlay.innerHTML = `
     <div class="gdpr-modal" role="dialog" aria-modal="true" aria-labelledby="coachInviteTitle">
-      <h3 id="coachInviteTitle">Invite a client</h3>
-      <p class="mx-sub">They need a Pocket Coach account. Once they accept, you'll see their check-ins, bodyweight and workouts, whatever they choose to share.</p>
+      <h3 id="coachInviteTitle">Add a client</h3>
+      <p class="mx-sub">No account yet? Create them by name and start coaching. You get a link that moves it all to their account once they join.</p>
+      <div class="mx-well mx-well--text"><input type="text" id="coachCreateName" placeholder="Their name" maxlength="60" autocomplete="off" aria-label="Client name"></div>
+      <button type="button" class="mx-outline mx-outline--block" data-create-client>Create without an account</button>
+      <p class="mx-sub">Already on Pocket Coach? Invite them by username. Once they accept, you'll see what they choose to share.</p>
       <div class="mx-well mx-well--text"><input type="text" id="coachInviteUsername" placeholder="Their username" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="Client username"></div>
       <p class="mx-sub coach-invite-err" id="coachInviteErr" aria-live="polite"></p>
       <div class="gdpr-modal-actions">
@@ -10161,12 +10196,31 @@ window.openAddClientModal = function() {
       btn.disabled = false;
     }
   };
+  const nameInput = overlay.querySelector('#coachCreateName');
+  const create = async () => {
+    const name = nameInput.value.trim();
+    if (!name) { errEl.textContent = 'Enter their name.'; nameInput.focus(); return; }
+    const btn = overlay.querySelector('[data-create-client]');
+    btn.disabled = true;
+    errEl.textContent = '';
+    try {
+      await coachApi('POST', '/api/coach/managed-clients', { name });
+      overlay.remove();
+      window.showToast(`${name} is on your roster. Send them the connect link when you're ready.`);
+      renderCoachDashboard();
+    } catch (err) {
+      errEl.textContent = err.message || 'Could not create the client.';
+      btn.disabled = false;
+    }
+  };
+  nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); create(); } });
   overlay.addEventListener('click', (e) => {
     if (e.target === overlay || e.target.closest('[data-invite-cancel]')) overlay.remove();
+    else if (e.target.closest('[data-create-client]')) create();
     else if (e.target.closest('[data-invite-send]')) send();
   });
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); send(); } });
-  setTimeout(() => input.focus(), 50);
+  setTimeout(() => nameInput.focus(), 50);
 };
 
 /* ── "Your Coach" (athlete side) lives in src/js/client-coaching.js ── */
@@ -16034,6 +16088,8 @@ function showOnboarding() {
     _initOnboarding();
     _obGoToStep(0);
   }
+  // A new account from a coach's connect link: ask that first.
+  if (typeof window.offerCoachConnect === 'function') window.offerCoachConnect();
 }
 
 function _obGoToStep(step) {

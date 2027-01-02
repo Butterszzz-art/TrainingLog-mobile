@@ -13,12 +13,15 @@
   <!-- Invite links: https://pocketcoachcoms.org/invite/?ref=CODE
        With the iOS app installed these open the app (Universal Links,
        see /.well-known/apple-app-site-association). Otherwise this page
-       sends the visitor to the web app's sign-up with the code kept. -->
+       sends the visitor to the web app's sign-up with the code kept.
+       A coach's connect link is /invite/?client=CODE (src/js/coach-connect.js). -->
   <script>
     (function () {
-      var ref = new URLSearchParams(location.search).get('ref') || '';
-      ref = /^[A-Za-z0-9_-]{1,40}$/.test(ref) ? ref : '';
-      location.replace('/' + (ref ? '#signup?ref=' + encodeURIComponent(ref) : '#signup'));
+      var query = new URLSearchParams(location.search);
+      var keep = ['ref', 'client'].filter(function (k) {
+        return /^[A-Za-z0-9_-]{1,40}$/.test(query.get(k) || '');
+      }).map(function (k) { return k + '=' + encodeURIComponent(query.get(k)); });
+      location.replace('/#signup' + (keep.length ? '?' + keep.join('&') : ''));
     })();
   </script>
 </head>

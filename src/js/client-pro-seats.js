@@ -13,10 +13,11 @@
 (function (root) {
   'use strict';
 
-  // Pure: the roster badge text for a client ('' for pending invites).
+  // Pure: the roster badge text for a client ('' for pending invites and
+  // clients without an account yet).
   function badgeLabel(client) {
     var c = client || {};
-    if (c.status === 'pending') return '';
+    if (c.status === 'pending' || c.status === 'managed') return '';
     if (c.clientPro === 'active') return 'Pro (from coach)';
     if (c.clientPro === 'own_pro') return 'Pro (own plan)';
     return 'Client';
@@ -49,7 +50,7 @@
   // pays for Pro themselves doesn't use a seat, so the limit doesn't apply.
   function toggleState(client, seats) {
     var c = client || {};
-    if (c.status === 'pending') return { show: false };
+    if (c.status === 'pending' || c.status === 'managed') return { show: false };
     var has = c.clientPro === 'active' || c.clientPro === 'paused_inactive';
     var own = c.clientPro === 'own_pro';
     var full = atLimit(seats) && !has && !own;
