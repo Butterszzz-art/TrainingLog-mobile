@@ -101,6 +101,10 @@
         return count > 1 ? `${who} left ${count} comments on your check-in` : `${who} ${_esc(n.text)}`;
       case 'client_checkin_reply':
         return count > 1 ? `${who} replied ${count} times on their check-in` : `${who} ${_esc(n.text)}`;
+      case 'coach_workout_comment':
+        return count > 1 ? `${who} left ${count} comments on your workout` : `${who} ${_esc(n.text)}`;
+      case 'client_workout_comment':
+        return count > 1 ? `${who} left ${count} comments on their workout` : `${who} ${_esc(n.text)}`;
       case 'client_form_check':
       case 'coach_form_check':
         return `${who} ${_esc(n.text)}${n.data?.exercise ? `: ${_esc(n.data.exercise)}` : ''}`;
@@ -299,6 +303,9 @@
         // The thread under that check-in, in Check-in history.
         if (global.CoachPhotos && typeof global.CoachPhotos.openThread === 'function') { global.CoachPhotos.openThread(n.data && n.data.date); return undefined; }
         return _yourCoach();
+      case 'coach_workout_comment':
+        if (global.WorkoutCoach && n.data && n.data.workoutId) { global.WorkoutCoach.openThread(n.data.workoutId); return undefined; }
+        return _yourCoach();
       case 'coach_form_check':
         return _yourCoach('ycFormChecks');
       case 'coach_resource':
@@ -310,6 +317,7 @@
       case 'client_checkin_reply':
       case 'client_message':
       case 'client_form_check':
+      case 'client_workout_comment':
       case 'coach_accepted':
       case 'coach_left':
         if (typeof global.showTab === 'function') global.showTab('clientsTab');

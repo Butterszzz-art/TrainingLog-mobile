@@ -423,7 +423,7 @@
       const out = Object.assign({}, e, { exercise: name });
       const id = idFor(name);
       if (id) out.exerciseId = id; else delete out.exerciseId;
-      ['nextSessionRecommendation', 'setAdvice', 'goal', 'repGoal', 'plannedBackoffWeight', 'replacedFrom'].forEach(k => delete out[k]);
+      ['nextSessionRecommendation', 'setAdvice', 'goal', 'repGoal', 'plannedBackoffWeight', 'replacedFrom', 'skipReason'].forEach(k => delete out[k]);
       out.replacedFrom = e.replacedFrom || e.exercise;
       return out;
     };
@@ -445,6 +445,8 @@
         const todo = renamed(pick(false));
         todo.weightsArray = todo.repsArray.map(() => lastWeight);
         todo.completedArray = todo.repsArray.map(() => false);
+        if (entry.skipReason) todo.skippedArray = todo.repsArray.map(() => false); // it was skipped, now it's swapped
+        if (done.some(Boolean)) delete todo.coachNote; // stays with the sets it was written on
         if (Array.isArray(todo.rirArray)) todo.rirArray = todo.repsArray.map(() => null);
         out.push(todo);
       }

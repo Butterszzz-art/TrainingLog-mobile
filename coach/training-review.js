@@ -405,6 +405,13 @@
     return bits.length ? 'They rated it: ' + bits.join(' · ') : '';
   }
 
+  // Keys from the app (src/js/workout-coach.js); sent only while the client
+  // shares "Workout notes".
+  const SKIP_LABEL = { pain: 'pain', time: 'no time', equipment: 'machine taken', tired: 'too tired', other: 'other reason' };
+  const liftExtra = e => (e.swappedFrom ? '<small>Swapped from ' + esc(e.swappedFrom) + '</small>' : '') + (e.note ? '<small class="tr-note">“' + esc(e.note) + '”</small>' : '');
+
+  // h.thread(session) (coach.js) returns the comments under a workout;
+  // h.openId is the workout to show open instead of the newest.
   function sessionsHtml(r, h) {
     if (!r.sessions.length) return '';
     const items = r.sessions.slice().reverse().map((s, i) => {
@@ -412,17 +419,25 @@
       const down = s.rows.filter(x => x.kind === 'down').length;
       const meta = [s.session.planned && s.laidOut > s.sets ? s.sets + ' of ' + s.laidOut + ' sets' : plural(s.sets, 'set'),
         s.session.durationMin ? Math.round(s.session.durationMin) + ' min' : '', up ? up + ' up' : '', down ? down + ' down' : ''].filter(Boolean).join(' · ');
-      const skipped = s.session.exercises.filter(e => !e.sets.length).map(e => e.name);
+      const notDone = s.session.exercises.filter(e => !e.sets.length);
+      const swapped = s.session.exercises.filter(e => e.swappedFrom).length;
+      const chips = [
+        s.session.planned && notDone.length ? (s.session.exercises.length - notDone.length) + ' of ' + plural(s.session.exercises.length, 'exercise') : '',
+        notDone.length ? notDone.length + ' skipped' : '', swapped ? swapped + ' swapped' : '',
+      ].filter(Boolean).map(t => '<span class="ca-chip">' + t + '</span>').join('');
+      const isOpen = r.sessions.some(x => x.session.id === h.openId) ? s.session.id === h.openId : i === 0;
       const rating = ratingText(s.session.rating);
-      return '<details class="fl-day"' + (i === 0 ? ' open' : '') + '><summary><span class="fl-date">' + esc(fmtDay(s.session.date, { weekday: 'short' })) + '</span><b>' + esc(s.name) + '</b><span class="fl-total">' + esc(meta) + '</span></summary>'
+      return '<details class="fl-day" data-tr-session="' + esc(s.session.id) + '"' + (isOpen ? ' open' : '') + '><summary><span class="fl-date">' + esc(fmtDay(s.session.date, { weekday: 'short' })) + '</span><b>' + esc(s.name) + '</b><span class="fl-total">' + esc(meta) + '</span></summary>'
+        + (chips ? '<div class="tr-chips">' + chips + '</div>' : '')
         + (rating ? '<p class="fl-note">' + esc(rating) + '</p>' : '')
         + '<div class="tr-scroll"><table class="tr-table"><thead><tr><th>Lift</th><th>This session</th><th>Last time</th><th>Change</th></tr></thead><tbody>'
-        + s.rows.map(x => '<tr><td><b>' + esc(x.lift.name) + '</b>' + (x.lift.place ? '<small>' + esc(x.lift.place) + '</small>' : '') + '</td>'
+        + s.rows.map(x => '<tr><td><b>' + esc(x.lift.name) + '</b>' + (x.lift.place ? '<small>' + esc(x.lift.place) + '</small>' : '') + liftExtra(x.lift) + '</td>'
           + '<td>' + esc(setsText(x.lift)) + '<small>' + x.lift.unit + '</small></td>'
           + '<td>' + (x.last ? esc(setsText(x.last.lift)) + '<small>' + x.last.lift.unit + ' · ' + esc(fmtDay(x.last.session.date)) + '</small>' : '—') + '</td>'
           + '<td>' + changeChip(x) + '</td></tr>').join('')
         + '</tbody></table></div>'
-        + (skipped.length ? '<p class="fl-note">Not done: ' + esc(skipped.join(', ')) + '</p>' : '') + '</details>';
+        + (notDone.length ? '<ul class="tr-skipped">' + notDone.map(e => '<li><b>' + esc(e.name) + '</b> not done' + (SKIP_LABEL[e.skipReason] ? ': ' + SKIP_LABEL[e.skipReason] : '') + liftExtra(e) + '</li>').join('') + '</ul>' : '')
+        + (h.thread ? h.thread(s.session) : '') + '</details>';
     }).join('');
     return '<div class="d-card">' + h.cardHead('Sessions') + items + '<p class="ws-empty-note">Weight × reps, set by set. @2 = 2 reps in reserve, where they logged it.</p></div>';
   }
