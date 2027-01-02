@@ -1221,13 +1221,30 @@
     }
   }
 
+  // For workout-coach.js. `known` is false until the switches have loaded,
+  // and with a server that doesn't have "Workout notes" yet.
+  function coachWorkoutSharing() {
+    const s = state.sharing;
+    const names = state.invites.filter(i => i.status === 'active').map(i => i.coachUsername).filter(Boolean).join(' & ');
+    const logs = !!s && s.workouts !== false && s.workoutLogs === true;
+    return { known: !!(s && state.decided && 'workoutNotes' in state.decided), logs, notes: logs && s.workoutNotes === true, coachName: names };
+  }
+
+  async function setCoachWorkoutNotes(on) {
+    const data = await api$('PUT', '/api/client/coach-sharing', { workoutNotes: !!on });
+    state.sharing = data.sharing;
+    if (data.decided) state.decided = data.decided;
+    if (doc.getElementById('yourCoachSection')) render();
+    doc.dispatchEvent(new CustomEvent('pc:coach-sharing-changed'));
+  }
+
   function workoutLogAskHtml() {
     const ask = coachWorkoutLogAsk();
     if (!ask) return '';
     const sub = [
       ask.keys.includes('workoutLogs') ? 'They\'d see every exercise, set, weight, rep and effort score you log, session length and ratings, and the names of other gyms or machines.' : '',
       ask.keys.includes('activity') ? 'They\'d see each cardio session (time, distance, calories, heart rate, effort) and your steps per day, including from a tracker or Apple Health you connected.' : '',
-      `Not your notes. ${ask.keys.length > 1 ? 'You can switch each one on or off' : 'You can change this'} any time in Your Coach.`,
+      `Not your workout notes (a separate switch). ${ask.keys.length > 1 ? 'You can switch each one on or off' : 'You can change this'} any time in Your Coach.`,
     ].filter(Boolean).join(' ');
     return `
         <div class="food-share-ask yc-log-ask" role="group" aria-label="Share ${askName(ask.keys)}">
@@ -1307,8 +1324,9 @@
   }
 
   // `needs`: a switch that has to be on for this one to do anything.
+  // `needs`: switches (space separated) this one depends on.
   function switchRow(key, title, sub, needs) {
-    const blocked = !!(needs && state.sharing && state.sharing[needs] === false);
+    const blocked = !!(needs && state.sharing && needs.split(' ').some(n => state.sharing[n] === false));
     const on = !blocked && !!(state.sharing && state.sharing[key]);
     return `
       <div class="mx-row">
@@ -1415,6 +1433,7 @@
       ${switchRow('bodyweight', 'Bodyweight', 'Your weigh-ins from the last 4 months')}
       ${switchRow('workouts', 'Workouts', 'Sessions per week, sets per muscle and how closely you follow your program')}
       ${switchRow('workoutLogs', 'Full workouts', 'Every exercise, set, weight, rep and effort score you log (off until you turn it on; needs Workouts on)', 'workouts')}
+      ${state.decided && 'workoutNotes' in state.decided ? switchRow('workoutNotes', 'Workout notes', 'Notes you write on an exercise and why you skipped one (off until you turn it on; needs Full workouts on)', 'workouts workoutLogs') : ''}
       ${switchRow('activity', 'Cardio and steps', 'Each cardio session you log or your tracker adds (time, distance, calories, heart rate, effort) and your steps per day (off until you turn it on)')}
       ${switchRow('nutrition', 'Food log', 'Foods, amounts and macros you log, day by day (off until you turn it on)')}
       ${switchRow('photos', 'Progress photos', 'Front, side and back photos and posing photos on your check-ins. Kept for your last 12 check-ins; turning this off deletes them from your coach')}` : '';
@@ -1897,8 +1916,8 @@
         const data = await api$('PUT', '/api/client/coach-sharing', { [key]: next });
         state.sharing = data.sharing;
         if (data.decided) state.decided = data.decided;
-        // Full workouts depends on Workouts, and Home may still be asking.
-        if (key === 'workouts') render();
+        // Full workouts depends on Workouts and Workout notes on both, and Home may still be asking.
+        if (key === 'workouts' || key === 'workoutLogs') render();
         if (key === 'workouts' || key === 'workoutLogs' || key === 'activity') renderHome();
         // Photos (or check-ins) off deletes the photos on the server, so the
         // next yes sends them all again.
@@ -1938,6 +1957,8 @@
   root.refreshYourCoachAfterLink = refreshAfterLink;
   root.pushCoachShare = pushShare;
   root.coachCheckInQuestions = coachCheckInQuestions;
+  root.coachWorkoutSharing = coachWorkoutSharing;
+  root.setCoachWorkoutNotes = setCoachWorkoutNotes;
   root.coachFoodLogAsk = coachFoodLogAsk;
   root.activeCoachName = activeCoachName;
   root.coachPhotoSharing = photoSharingStatus;

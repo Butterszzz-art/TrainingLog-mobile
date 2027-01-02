@@ -735,6 +735,14 @@ function renderHistoryDetail(containerEl, log) {
     return srcBlocks.find(b => b.exerciseId === id || grouping.exerciseIdFor(b.name) === id) || null;
   };
 
+  // What was swapped, skipped or noted, and the comments with a coach
+  // (src/js/workout-coach.js), from the full record here or on the server.
+  const coach = typeof window !== 'undefined' ? window.WorkoutCoach : null;
+  const full = src ? src.list[src.index] : (Array.isArray(log?.workout?.log) ? log.workout : null);
+  const sameName = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+  const coachLines = name => (coach && full
+    ? coach.linesHtml((full.log || []).find(e => sameName(e?.exercise, name) && coach.entryLines(e).length)) : '');
+
   const exerciseHtml = exercises.map((ex, exIndex) => {
     const reps = Array.isArray(ex?.repsArray) ? ex.repsArray : [];
     const weights = Array.isArray(ex?.weightsArray) ? ex.weightsArray : [];
@@ -760,6 +768,7 @@ function renderHistoryDetail(containerEl, log) {
             ${src ? machineButtonHtml(tags.machine.has(String(ex?.name || '').trim().toLowerCase()), exIndex, tags.machine.get(String(ex?.name || '').trim().toLowerCase())) : ''}
           </span>
         </div>
+        ${coachLines(ex?.name)}
         <div class="history-detail-sets hist-sets">${sets.length ? sets.join('') : '<div class="history-detail-empty mx-meta">No sets recorded.</div>'}</div>
       </section>`;
   }).join('');
@@ -790,7 +799,9 @@ function renderHistoryDetail(containerEl, log) {
       </section>` : ''}
     ${tagPodHtml(src, tags)}
     <div class="history-detail-list">${exerciseHtml}</div>
+    ${coach && full?.id ? coach.slotHtml({ id: full.id, date: full.date || log.date, title }) : ''}
   `;
+  coach?.hydrate();
 }
 
 export async function renderWorkoutHistory(containerEl = document.getElementById('logHistoryContainer')) {

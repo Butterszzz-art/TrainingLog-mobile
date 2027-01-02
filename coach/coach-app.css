@@ -764,6 +764,7 @@ span.client-checkbox { border-color: transparent; background: none; cursor: defa
 .ci-compose-status { margin-left: auto; font-size: 13px; color: var(--text-tertiary); }
 .ci-compose-status.is-error { color: var(--danger-text-mobile); }
 .ci-compose-row .bulk-action-btn { margin-left: auto; }
+.ci-compose-row [data-wc-done] { margin-left: 0; }
 .ci-compose-status + .bulk-action-btn { margin-left: 0; }
 
 /* New photos / client replied: Overview chips and Today rows */
