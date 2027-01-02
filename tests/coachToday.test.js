@@ -17,7 +17,7 @@ function setup(formChecks = []) {
   const ctx = {
     _formChecks: formChecks, _clients: [], shortDate: d => d,
     selectClient: log('selectClient'), openMessages: log('openMessages'), openClientTab: log('openClientTab'),
-    railNavGo: log('railNavGo'), openFormCheck: log('openFormCheck'),
+    railNavGo: log('railNavGo'), openFormCheck: log('openFormCheck'), openWorkoutThread: log('openWorkoutThread'),
   };
   vm.createContext(ctx);
   vm.runInContext(cut('function photoReview(', '// Photos and comments for a card')
@@ -42,6 +42,7 @@ test.each([
   ['an unread message', { unreadMessages: 2 }, 'message', ['openMessages', 'u1']],
   ['a check-in without photos', { reviewedCheckInDate: '2026-09-13' }, 'checkin', ['openClientTab', 'u1', 'checkin']],
   ['a reply on a check-in', { awaitingReplyDates: ['2026-09-20'] }, 'checkin', ['openClientTab', 'u1', 'checkin']],
+  ['a comment on a workout', { awaitingWorkoutReplies: [{ workoutId: 'w1', date: '2026-09-19', title: 'Push' }] }, 'workout', ['openWorkoutThread', 'u1', { workoutId: 'w1', date: '2026-09-19', title: 'Push' }]],
   ['new photos', { photoDates: ['2026-09-20'] }, 'checkin', ['openClientTab', 'u1', 'checkin']],
 ])('%s puts them on Today and opens the right place', (_label, extra, kind, opens) => {
   const t = setup();

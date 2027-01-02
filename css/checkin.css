@@ -861,3 +861,20 @@
 .cp-pick[aria-pressed="false"] .cp-pick-check { background: rgba(0,0,0,.45); }
 .cp-pick-check svg, .cp-pick-check .ui-icon { width: 14px; height: 14px; }
 .cp-pick-pose { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 6px; font-size: 11px; color: #fff; background: linear-gradient(transparent, rgba(0,0,0,.6)); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ── Workout notes and comments for a coach (src/js/workout-coach.js) ── */
+.wc-line { display: block; font-size: 12.5px; line-height: 1.4; font-weight: 400; color: var(--text-tertiary); overflow-wrap: anywhere; }
+.wc-slot { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.wc-slot[hidden] { display: none; }
+.wc-open .ui-icon, .wc-open svg { width: 15px; height: 15px; }
+.wc-finish { display: flex; flex-direction: column; gap: 12px; margin-top: 4px; }
+.wc-left { display: flex; flex-direction: column; gap: 8px; }
+.wc-left-name { font-size: 14px; color: var(--text-primary); }
+.wc-reasons { display: flex; flex-wrap: wrap; gap: 8px; }
+.wc-chip { margin: 0; min-height: 40px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--border-row); background: var(--surface-recessed); color: var(--text-secondary); font: inherit; font-size: 13.5px; cursor: pointer; }
+.wc-chip.on { border-color: var(--green-60); color: var(--text-primary); background: rgba(var(--acc-2f8a63), 0.18); }
+.wc-field { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.wc-share { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.wc-share-sub { font-size: 13px; line-height: 1.45; color: var(--text-tertiary); margin: 0; }
+.wc-overlay .tl-sheet-body { display: flex; flex-direction: column; gap: 12px; }
+.wc-thread { display: flex; flex-direction: column; gap: 12px; }

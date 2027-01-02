@@ -147,3 +147,24 @@ test('cardio and steps stay on the page without workouts', () => {
   expect(out).toContain('7-day training review');
   expect(out).toContain('<p>none</p><i>steps</i>');
 });
+
+test('sessions show swaps, skip reasons, notes and the comments under them', () => {
+  const out = html([
+    session('2026-12-20', 'Pull', [lift('Row', [set(60, 8)])], { id: 'old' }),
+    session('2026-12-21', 'Push', [
+      lift('Machine Press', [set(60, 8)], { swappedFrom: 'Bench <Press>', note: 'Felt <i>fine' }),
+      { ...lift('Dips', []), laidOut: 3, skipReason: 'pain', note: 'Elbow' },
+      { ...lift('Fly', []), laidOut: 3 },
+    ], { id: 'new', planned: true }),
+  ], { helpers: { ...helpers, openId: 'old', thread: s => '[thread ' + s.id + ']' } });
+  expect(out).toContain('1 of 3 exercises');
+  expect(out).toContain('2 skipped');
+  expect(out).toContain('1 swapped');
+  expect(out).toContain('Swapped from Bench &lt;Press&gt;');
+  expect(out).toContain('“Felt &lt;i&gt;fine”');
+  expect(out).toContain('<b>Dips</b> not done: pain<small class="tr-note">“Elbow”</small>');
+  expect(out).toContain('<b>Fly</b> not done</li>');
+  expect(out).toContain('[thread new]');
+  expect(out).toMatch(/data-tr-session="old" open/);
+  expect(out).not.toMatch(/data-tr-session="new" open/);
+});
