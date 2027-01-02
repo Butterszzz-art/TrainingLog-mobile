@@ -484,6 +484,8 @@
              draft/publish state behind it yet, so it stays disabled. -->
         <div class="detail-breadcrumb-bar">
           <button class="ws-breadcrumb" onclick="backToWorkspace()"><span class="ui-icon" data-icon="arrowLeft"></span> All clients</button>
+          <!-- Shown when a background refresh finds news for the open client. -->
+          <button class="capsule-chip capsule-chip--primary" id="clientFileUpdate" onclick="reloadClientFile()" title="Reloads this page; save what you're typing first" hidden>New activity · Show</button>
           <div class="detail-breadcrumb-actions">
             <button class="capsule-chip capsule-chip--neutral" onclick="switchDetailTab('program')">Assign template</button>
             <button class="capsule-chip capsule-chip--neutral" onclick="openMessages(_selectedClientId)">Message</button>

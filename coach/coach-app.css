@@ -135,6 +135,7 @@ body {
 .capsule-chip--primary { background: var(--fill-btn-primary-desktop); color: var(--label-on-green); }
 .capsule-chip:disabled { opacity: 0.4; }
 .detail-header .capsule-chip { margin-left: 0; }
+.capsule-chip[hidden] { display: none; }
 
 /* Inputs: recessed wells, like the app's mx-well */
 .coach-input,

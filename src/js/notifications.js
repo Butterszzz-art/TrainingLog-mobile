@@ -295,6 +295,7 @@
       case 'coach_video':
         return _yourCoach('ycVideos');
       case 'coach_checkin_comment':
+      case 'coach_checkin_reviewed':
         // The thread under that check-in, in Check-in history.
         if (global.CoachPhotos && typeof global.CoachPhotos.openThread === 'function') { global.CoachPhotos.openThread(n.data && n.data.date); return undefined; }
         return _yourCoach();
@@ -305,6 +306,7 @@
       case 'coach_checkin_request':
         if (typeof global.showTab === 'function') global.showTab('checkInTab');
         return undefined;
+      case 'client_checkin':
       case 'client_checkin_reply':
       case 'client_message':
       case 'client_form_check':
